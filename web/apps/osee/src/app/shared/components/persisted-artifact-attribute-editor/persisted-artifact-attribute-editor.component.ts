@@ -33,9 +33,9 @@ import { ATTRIBUTETYPEID } from '@osee/attributes/constants';
 import {
 	FieldSaveStatusComponent,
 	fieldSaveStatus,
-	FocusLostInputComponent,
-	MarkdownEditorComponent,
-} from '@osee/shared/components';
+} from '../field-save-status/field-save-status.component';
+import { FocusLostInputComponent } from '../focus-lost-input/focus-lost-input.component';
+import { MarkdownEditorComponent } from '../markdown-editor/markdown-editor.component';
 import { CurrentTransactionService } from '@osee/transactions/services';
 import { take } from 'rxjs';
 import { provideOptionalControlContainerNgForm } from '@osee/shared/utils';
@@ -44,8 +44,8 @@ import {
 	EditorDirtyService,
 	PendingAttributeValuesService,
 } from '@osee/shared/conflict-resolution';
-import { ArtifactLinkService } from '../../../../services/artifact-link.service';
-import { MarkdownDropListRegistryService } from '../../../../services/markdown-drop-list-registry.service';
+import { ArtifactLinkService } from '../../../ple/artifact-explorer/lib/services/artifact-link.service';
+import { MarkdownDropListRegistryService } from '../../../ple/artifact-explorer/lib/services/markdown-drop-list-registry.service';
 
 @Component({
 	selector: 'osee-persisted-artifact-attribute-editor',
@@ -240,6 +240,12 @@ export class PersistedArtifactAttributeEditorComponent implements OnDestroy {
 	conflicted = input(false);
 	/** Whether to show the field label. Set false when inside a grouped multi-instance section. */
 	showLabel = input(true);
+	/**
+	 * Optional branch id to persist against. Defaults to the app's current branch when unset
+	 * (the explorer case). The artifact table passes its own branch here so edits target the
+	 * table's bound branch, which may differ from the app's current branch.
+	 */
+	branchId = input<string>();
 
 	/** Inverse of disabled for components that use editable. */
 	protected editable = computed(() => !this.disabled());
@@ -603,6 +609,34 @@ export class PersistedArtifactAttributeEditorComponent implements OnDestroy {
 		}
 	}
 
+	/**
+	 * Flush any pending edit immediately, bypassing the debounced blur commit. Call this when
+	 * the editor is about to be torn down while it still has focus/unsaved input — e.g. a host
+	 * dialog closing before the ~500ms debounce on the text input or markdown focusout fires.
+	 * Covers text (pending value tracked in {@link PendingAttributeValuesService}) and markdown
+	 * (tracked in {@link pendingMarkdown}). Enum/boolean already save on selection, so there is
+	 * nothing pending for them.
+	 */
+	saveNow() {
+		if (this.conflicted()) {
+			return;
+		}
+		if (
+			this.pendingMarkdown !== null &&
+			this.pendingMarkdown !== this.previousValue()
+		) {
+			this.saveAttribute(this.pendingMarkdown);
+			this.pendingMarkdown = null;
+			return;
+		}
+		if (this.dirtyService.isDirty(this.editorKey())) {
+			const pending = this.pendingValuesService.get(this.attr().id);
+			if (pending !== undefined && pending !== this.previousValue()) {
+				this.saveAttribute(pending);
+			}
+		}
+	}
+
 	private saveAttribute(newValue: string) {
 		// Block save if a remote conflict exists — user must resolve first
 		if (this.conflicted()) {
@@ -623,7 +657,8 @@ export class PersistedArtifactAttributeEditorComponent implements OnDestroy {
 				`Modifying ${current.name ?? 'attribute'}`,
 				this.artifactId(),
 				this.artifactApplicability(),
-				attrs
+				attrs,
+				this.branchId()
 			)
 			.pipe(takeUntilDestroyed(this.destroyRef), take(1))
 			.subscribe({

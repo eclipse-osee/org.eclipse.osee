@@ -42,7 +42,7 @@ import { CurrentBranchInfoService, UiService } from '@osee/shared/services';
 import { FormDirective } from '@osee/shared/directives';
 import { artifactWithRelations } from '@osee/artifact-with-relations/types';
 import { provideOptionalControlContainerNgForm } from '@osee/shared/utils';
-import { PersistedArtifactAttributeEditorComponent } from './persisted-artifact-attribute-editor/persisted-artifact-attribute-editor.component';
+import { PersistedArtifactAttributeEditorComponent } from '../../../../../../shared/components/persisted-artifact-attribute-editor/persisted-artifact-attribute-editor.component';
 import { AttributeGroupComponent } from './attribute-group/attribute-group.component';
 import { AttributeDeleteButtonComponent } from '@osee/shared/components';
 import {

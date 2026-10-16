@@ -90,6 +90,13 @@
 						@case ('Artifact') {
 							<osee-artifact-editor [tab]="tab" />
 						}
+						@case ('ArtifactTable') {
+							<div class="tw-h-full">
+								<osee-artifact-table
+									[artifactIds]="tab.artifactIds"
+									[editable]="tab.editable" />
+							</div>
+						}
 						@default {
 							No tab defined for this type
 						}

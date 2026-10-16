@@ -14,6 +14,7 @@ import { CdkDrag } from '@angular/cdk/drag-drop';
 import { AsyncPipe, DOCUMENT } from '@angular/common';
 import {
 	Component,
+	DestroyRef,
 	ElementRef,
 	Injector,
 	Input,
@@ -49,6 +50,7 @@ import { ArtifactExplorerEditAccessService } from '../../../services/artifact-ex
 import { ArtifactExplorerHttpService } from '../../../services/artifact-explorer-http.service';
 import { ArtifactExplorerTabService } from '../../../services/artifact-explorer-tab.service';
 import { ArtifactHierarchyArtifactsExpandedService } from '../../../services/artifact-hierarchy-artifacts-expanded.service';
+import { ArtifactHierarchySelectionService } from '../../../services/artifact-hierarchy-selection.service';
 import { ArtifactIconService } from '../../../services/artifact-icon.service';
 import {
 	artifactWithRelations,
@@ -80,6 +82,16 @@ export class ArtifactHierarchyComponent {
 	private artifactsExpandedService = inject(
 		ArtifactHierarchyArtifactsExpandedService
 	);
+	private selectionService = inject(ArtifactHierarchySelectionService);
+	private destroyRef = inject(DestroyRef);
+
+	constructor() {
+		// Drop this level's child-order registration when the level is torn down (e.g. its
+		// parent collapses) so the tree's flattened visible order stays accurate.
+		this.destroyRef.onDestroy(() =>
+			this.selectionService.unregisterLevel(this.artifactId())
+		);
+	}
 
 	artifactId = input.required<string>();
 	@Input() set paths(paths: string[][]) {
@@ -125,6 +137,47 @@ export class ArtifactHierarchyComponent {
 		return this.artifactIsExpanded(artifactId)
 			? this.collapseArtifact(artifactId)
 			: this.expandArtifact(artifactId);
+	}
+
+	// Multi-selection
+
+	isSelected(artifactId: string): boolean {
+		return this.selectionService.isSelected(artifactId);
+	}
+
+	/**
+	 * Suppress the browser's native text selection when a modifier is held. A shift/ctrl-click
+	 * starts/extends a text selection on `mousedown` (before `click` fires), so preventing it
+	 * here is what stops artifact names from being highlighted during multi-select; the
+	 * subsequent `click` still fires and drives {@link onArtifactClick}.
+	 */
+	onArtifactMouseDown(event: MouseEvent) {
+		if (event.shiftKey || event.ctrlKey || event.metaKey) {
+			event.preventDefault();
+		}
+	}
+
+	/**
+	 * Row click handler. Modifier clicks drive the multi-selection used by "Open in Table";
+	 * a plain click keeps the existing behavior of opening the artifact in a single tab.
+	 *
+	 * Shift-range spans the whole tree in top-to-bottom visible order (parents, children, and
+	 * siblings), resolved by the selection service from the per-level child order each
+	 * hierarchy level registers.
+	 */
+	onArtifactClick(event: MouseEvent, artifact: artifactWithRelations) {
+		if (event.shiftKey) {
+			event.preventDefault();
+			this.selectionService.selectRange(artifact.id);
+			return;
+		}
+		if (event.ctrlKey || event.metaKey) {
+			event.preventDefault();
+			this.selectionService.toggle(artifact.id);
+			return;
+		}
+		// Plain click: preserve single-tab-open behavior.
+		this.addTab(artifact);
 	}
 
 	// Hierarchical children (lightweight - only name, id, icon)
@@ -210,6 +263,14 @@ export class ArtifactHierarchyComponent {
 	]).pipe(
 		map(([children, editable]) =>
 			children.map((artifact) => ({ ...artifact, editable }))
+		),
+		// Publish this level's ordered child ids so the selection service can build the tree's
+		// flattened visible order for cross-level shift-range selection.
+		tap((artifacts) =>
+			this.selectionService.registerLevel(
+				this.artifactId(),
+				artifacts.map((a) => a.id)
+			)
 		),
 		shareReplay({ bufferSize: 1, refCount: true })
 	);

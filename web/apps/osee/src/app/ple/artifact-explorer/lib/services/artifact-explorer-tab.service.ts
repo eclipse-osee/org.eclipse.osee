@@ -50,6 +50,7 @@ export class ArtifactExplorerTabService {
 		{ initialValue: '' }
 	);
 	viewId = toSignal(this.uiService.viewId, { initialValue: '' });
+	branchType = toSignal(this.uiService.type, { initialValue: 'baseline' });
 
 	constructor() {
 		this.branchChangeEvent.branchChanges$
@@ -151,6 +152,44 @@ export class ArtifactExplorerTabService {
 	}
 
 	/**
+	 * Opens (or focuses) a table tab showing the given artifacts on the current branch/view.
+	 * `editable` defaults to the branch being a working branch. Dedupes against an existing
+	 * table tab for the same id set (order-insensitive) on the same branch.
+	 */
+	addArtifactTableTab(artifactIds: string[]) {
+		if (artifactIds.length === 0) {
+			return;
+		}
+		const branchId = this.branchId();
+		const editable = this.branchType() === 'working';
+
+		const key = (ids: string[]) => [...ids].sort().join(',');
+		const targetKey = key(artifactIds);
+		const existingIndex = this.tabs().findIndex(
+			(t) =>
+				t.tabType === 'ArtifactTable' &&
+				t.branchId === branchId &&
+				key(t.artifactIds) === targetKey
+		);
+		if (existingIndex !== -1) {
+			this.SelectedIndex = existingIndex;
+			return;
+		}
+
+		this.addTab({
+			tabId: this.generateTabId(),
+			tabType: 'ArtifactTable',
+			tabTitle: `Table (${artifactIds.length} artifact${artifactIds.length === 1 ? '' : 's'})`,
+			artifactIds: artifactIds,
+			editable: editable,
+			branchId: branchId,
+			branchName: this.branchName(),
+			viewId: this.viewId(),
+		});
+	}
+
+
+	/**
 	 * Clamp the selected index into range after a removal, so it never points past
 	 * the end of the (now shorter) tab list. Shared by every remover.
 	 */
@@ -203,6 +242,8 @@ export class ArtifactExplorerTabService {
 		switch (tab.tabType) {
 			case 'Artifact':
 				return tab.artifact.icon.icon;
+			case 'ArtifactTable':
+				return 'table_chart';
 			default:
 				return '';
 		}

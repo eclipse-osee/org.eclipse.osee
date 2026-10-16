@@ -37,6 +37,7 @@ import { ArtifactExplorerHttpService } from '../../../services/artifact-explorer
 import { ArtifactHierarchyPathService } from '../../../services/artifact-hierarchy-path.service';
 import { ArtifactHierarchyArtifactsExpandedService } from '../../../services/artifact-hierarchy-artifacts-expanded.service';
 import { ArtifactExplorerTabService } from '../../../services/artifact-explorer-tab.service';
+import { ArtifactHierarchySelectionService } from '../../../services/artifact-hierarchy-selection.service';
 import { ArtifactIconService } from '../../../services/artifact-icon.service';
 import { CreateChildArtifactDialogComponent } from './dialogs/create-child-artifact-dialog/create-child-artifact-dialog.component';
 import { createChildArtifactDialogData } from '../../../types/artifact-explorer';
@@ -63,6 +64,7 @@ export class ArtifactOperationsContextMenuComponent {
 	private artifacticonService = inject(ArtifactIconService);
 	private expandedService = inject(ArtifactHierarchyArtifactsExpandedService);
 	private tabService = inject(ArtifactExplorerTabService);
+	private selectionService = inject(ArtifactHierarchySelectionService);
 
 	artifactId = input.required<string>();
 	parentArtifactId = input.required<`${number}`>();
@@ -78,12 +80,29 @@ export class ArtifactOperationsContextMenuComponent {
 	protected _branchEditable = this.editAccessService.branchEditable;
 	protected readOnlyReason = this.editAccessService.readOnlyReason;
 
+	/**
+	 * Ids to open in the table: the current multi-selection, or just the right-clicked
+	 * artifact when it is not part of the selection (so right-clicking an unselected row
+	 * acts on that row, matching file-explorer behavior).
+	 */
+	protected tableTargetIds = computed(() => {
+		const selected = this.selectionService.selectedIds();
+		if (selected.includes(this.artifactId())) {
+			return selected;
+		}
+		return [this.artifactId()];
+	});
+
 	getIconClasses(icon: artifactTypeIcon) {
 		return (
 			this.artifacticonService.getIconClass(icon) +
 			' ' +
 			this.artifacticonService.getIconVariantClass(icon)
 		);
+	}
+
+	openInTable() {
+		this.tabService.addArtifactTableTab(this.tableTargetIds());
 	}
 
 	selectOption(operationType: operationType) {

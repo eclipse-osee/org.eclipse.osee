@@ -18,10 +18,9 @@
 				@for (artifact of artifacts; track artifact.id) {
 					<div
 						(contextmenu)="openContextMenu($event, artifact)"
-						class="tw-flex tw-rounded tw-py-1 tw-pl-4 hover:tw-bg-background-hover"
-						[class.tw-text-primary]="
-							isOpenInTab(branchId, artifact.id)
-						">
+						class="tw-flex tw-select-none tw-rounded tw-py-1 tw-pl-4 hover:tw-bg-background-hover"
+						[class.tw-bg-background-hover]="isSelected(artifact.id)"
+						[class.tw-text-primary]="isOpenInTab(branchId, artifact.id)">
 						<button
 							(click)="toggleExpandButton(artifact.id)"
 							class="tw-flex tw-items-center">
@@ -35,7 +34,8 @@
 							cdkDrag
 							[cdkDragData]="artifact"
 							class="tw-flex tw-items-center"
-							(click)="addTab(artifact)">
+							(mousedown)="onArtifactMouseDown($event)"
+							(click)="onArtifactClick($event, artifact)">
 							<div class="tw-flex tw-items-center tw-pl-1">
 								<mat-icon
 									[class]="getIconClasses(artifact.icon)">

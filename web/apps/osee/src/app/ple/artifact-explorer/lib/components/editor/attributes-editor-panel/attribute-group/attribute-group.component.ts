@@ -24,7 +24,7 @@ import {
 	isAttributeInstanceDeletable,
 } from '@osee/attributes/constants';
 import { applic } from '@osee/applicability/types';
-import { PersistedArtifactAttributeEditorComponent } from '../persisted-artifact-attribute-editor/persisted-artifact-attribute-editor.component';
+import { PersistedArtifactAttributeEditorComponent } from '../../../../../../../shared/components/persisted-artifact-attribute-editor/persisted-artifact-attribute-editor.component';
 import {
 	AttributeFieldGroupComponent,
 	AttributeDeleteButtonComponent,
