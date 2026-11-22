@@ -239,32 +239,46 @@
         ]
       }
     },
-    "@@rules_osee+//bat:extensions.bzl%bat": {
+    "@@rules_osee+//ple:extensions.bzl%ple": {
       "general": {
-        "bzlTransitiveDigest": "wp3h2nLS5c14AgD4crbFhioPHDvIA6WrzZ66fbX+JR4=",
-        "usagesDigest": "ZXo1TuA2vyqPBoVLybLBW268xeFkDyKwXIK7Hyys37s=",
+        "bzlTransitiveDigest": "ew22g5R9bejIIu56lemHODIGzknzBZO/Vh9zsKN4vT4=",
+        "usagesDigest": "nBZcP6RniKcFi8n/JDRcARqthCDsZmHu29H0PgMILb0=",
         "recordedFileInputs": {},
         "recordedDirentsInputs": {},
         "envVariables": {},
         "generatedRepoSpecs": {
-          "bat_linux_amd64": {
-            "repoRuleId": "@@rules_osee+//bat:repositories.bzl%bat_repositories",
+          "ple_linux_amd64": {
+            "repoRuleId": "@@rules_osee+//ple:repositories.bzl%ple_repositories",
             "attributes": {
               "platform": "linux_amd64",
-              "bat_version": "1.0.5"
+              "ple_version": "1.1.15"
             }
           },
-          "bat_windows_amd64": {
-            "repoRuleId": "@@rules_osee+//bat:repositories.bzl%bat_repositories",
+          "ple_windows_amd64": {
+            "repoRuleId": "@@rules_osee+//ple:repositories.bzl%ple_repositories",
             "attributes": {
               "platform": "windows_amd64",
-              "bat_version": "1.0.5"
+              "ple_version": "1.1.15"
             }
           },
-          "bat": {
-            "repoRuleId": "@@rules_osee+//bat/private:toolchains_repo.bzl%toolchains_repo",
+          "ple_windows_arm64": {
+            "repoRuleId": "@@rules_osee+//ple:repositories.bzl%ple_repositories",
             "attributes": {
-              "user_bat_repository_name": "bat"
+              "platform": "windows_arm64",
+              "ple_version": "1.1.15"
+            }
+          },
+          "ple_darwin_arm64": {
+            "repoRuleId": "@@rules_osee+//ple:repositories.bzl%ple_repositories",
+            "attributes": {
+              "platform": "darwin_arm64",
+              "ple_version": "1.1.15"
+            }
+          },
+          "ple": {
+            "repoRuleId": "@@rules_osee+//ple/private:toolchains_repo.bzl%toolchains_repo",
+            "attributes": {
+              "user_ple_repository_name": "ple"
             }
           }
         },
@@ -273,6 +287,11 @@
             "rules_osee+",
             "aspect_bazel_lib",
             "aspect_bazel_lib+"
+          ],
+          [
+            "rules_osee+",
+            "rules_osee",
+            "rules_osee+"
           ]
         ]
       }

@@ -20,8 +20,8 @@ bazel_dep(name = "rules_osee", version = "0.2.10")
 bazel_dep(name = "aspect_bazel_lib", version = "2.3.0")
 bazel_dep(name = "rules_pkg", version = "1.1.0")
 
-bat = use_extension("@rules_osee//bat:extensions.bzl","bat")
-bat.toolchain()
+ple = use_extension("@rules_osee//ple:extensions.bzl", "ple")
+ple.toolchain()
 
 plconfig = use_extension("@rules_osee//plconfig:extensions.bzl","plconfig")
 plconfig.config(
