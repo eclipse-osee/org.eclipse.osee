@@ -41,8 +41,8 @@ local_repository(
     name="rules_osee",
     path="../"
 )
-load("@rules_osee//bat:repositories.bzl","bat_register_toolchains")
-bat_register_toolchains()
+load("@rules_osee//ple:repositories.bzl", "ple_register_toolchains")
+ple_register_toolchains()
 load("@rules_osee//plconfig:repositories.bzl","product_line_config")
 product_line_config(
     name="my_product_line",            

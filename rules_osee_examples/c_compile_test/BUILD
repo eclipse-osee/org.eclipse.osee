@@ -10,7 +10,7 @@
 # Contributors:
 #     Boeing - initial API and implementation
 # 
-load("@rules_osee//bat:apply_applicability.bzl","apply_applicability")
+load("@rules_osee//ple:apply_applicability.bzl", "apply_applicability")
 load("@rules_pkg//pkg:zip.bzl", "pkg_zip")
 load("@aspect_bazel_lib//lib:diff_test.bzl", "diff_test")
 
