@@ -61,7 +61,7 @@ impl StartCommentSingleLineTerminated for ApplicabilityConfLexerConfig<'_> {
         false
     }
 
-    fn start_comment_single_line_terminated_tag<'x>(&self) -> &'x str {
+    fn start_comment_single_line_terminated_tag(&self) -> &str {
         ""
     }
 }
@@ -79,7 +79,7 @@ impl EndCommentSingleLineTerminated for ApplicabilityConfLexerConfig<'_> {
         false
     }
 
-    fn end_comment_single_line_tag<'x>(&self) -> &'x str {
+    fn end_comment_single_line_tag(&self) -> &str {
         ""
     }
 }
@@ -103,7 +103,7 @@ impl StartCommentSingleLineNonTerminated for ApplicabilityConfLexerConfig<'_> {
         self.start_comment_finder.find(input.as_bytes())
     }
 
-    fn start_comment_single_line_non_terminated_tag<'x>(&self) -> &'x str {
+    fn start_comment_single_line_non_terminated_tag(&self) -> &str {
         ";"
     }
 }
@@ -117,7 +117,7 @@ impl StartCommentMultiLine for ApplicabilityConfLexerConfig<'_> {
         false
     }
 
-    fn start_comment_multi_line_tag<'x>(&self) -> &'x str {
+    fn start_comment_multi_line_tag(&self) -> &str {
         ""
     }
 
@@ -134,7 +134,7 @@ impl EndCommentMultiLine for ApplicabilityConfLexerConfig<'_> {
         false
     }
 
-    fn end_comment_multi_line_tag<'x>(&self) -> &'x str {
+    fn end_comment_multi_line_tag(&self) -> &str {
         ""
     }
 

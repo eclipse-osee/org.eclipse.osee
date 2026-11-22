@@ -54,7 +54,9 @@ pkg_files(
 pkg_zip(
     name="example_zipped_markdown_files",
     srcs = ["example_packaged_markdown_files"],
-    out="example_zipped_markdown_files.zip"
+    out="example_zipped_markdown_files.zip",
+    stamp=0,
+    timestamp=315532800
 )
 diff_test(
     name = "applic_test",

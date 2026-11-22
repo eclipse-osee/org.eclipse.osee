@@ -1,2 +1,5 @@
 * text=auto
 *.pdf -text
+rules_osee_examples/**/* text eol=lf
+tools/support/*.sh text eol=lf
+*.zip -text -eol

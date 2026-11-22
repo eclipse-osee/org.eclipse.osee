@@ -87,6 +87,15 @@ where
         I::Item: AsChar,
         E: ParseError<I>,
     {
+        let end_ml = self.end_comment_multi_line_tag();
+        let sl_tag = if !self
+            .start_comment_single_line_non_terminated_tag()
+            .is_empty()
+        {
+            self.start_comment_single_line_non_terminated_tag()
+        } else {
+            end_ml
+        };
         position()
             .and(take_until_first84(
                 self.feature_base_tag_nl(),
@@ -171,8 +180,8 @@ where
                 self.config_group_switch_tag_s(),
                 self.config_group_end_tag_s(),
                 self.substitution_tag(),
-                self.end_comment_multi_line_tag(),
-                self.start_comment_single_line_non_terminated_tag(),
+                end_ml,
+                sl_tag,
             ))
             .and(position())
             .map(|((start, x), end): ((Position, I), Position)| {

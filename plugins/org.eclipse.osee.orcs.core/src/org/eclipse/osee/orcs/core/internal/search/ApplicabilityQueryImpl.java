@@ -15,7 +15,6 @@ package org.eclipse.osee.orcs.core.internal.search;
 
 import static org.eclipse.osee.framework.core.enums.CoreTupleTypes.ViewApplicability;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -238,16 +237,13 @@ public class ApplicabilityQueryImpl implements ApplicabilityQuery {
                String name = split[0].trim();
                String value = split[1].trim();
 
-               if (toReturn.containsKey(name)) {
-                  List<String> list = new ArrayList<>();
-                  list.addAll(toReturn.get(name));
-                  list.add(value);
-                  toReturn.put(name, list);
-               } else {
-                  toReturn.put(name, Arrays.asList(value));
-               }
+               toReturn.computeIfAbsent(name, k -> new ArrayList<>()).add(value);
             }
          }
+      }
+
+      for (List<String> values : toReturn.values()) {
+         values.sort(Comparator.naturalOrder());
       }
 
       return toReturn;

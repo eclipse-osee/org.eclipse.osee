@@ -11,7 +11,6 @@
 #     Boeing - initial API and implementation
 # 
 load("@rules_osee//ple:apply_applicability.bzl", "apply_applicability")
-load("@rules_pkg//pkg:zip.bzl", "pkg_zip")
 load("@aspect_bazel_lib//lib:diff_test.bzl", "diff_test")
 
 apply_applicability(
@@ -74,33 +73,40 @@ cc_library(
     ]
 )
 
-pkg_zip(
-    name="example_zipped_test_flat",
-    srcs = [":test_flat"],
-    out="test_flat.zip"
+cc_test(
+    name="flat_compile_test",
+    srcs=["c_compile_test.c"],
+    deps=[":test_flat"],
 )
 
-pkg_zip(
-    name="example_zipped_test_nested",
-    srcs = [":test_nested"],
-    out="test_nested.zip"
-)
-
-diff_test(
-    name = "flat_zip_test",
-    file1 = ":example_zipped_test_flat",
-    file2 = select({
-        "@platforms//os:linux":"//rules_osee_examples/c_compile_test/__snapshot__:test_flat_gcc.zip",
-        "@platforms//os:windows":"//rules_osee_examples/c_compile_test/__snapshot__:test_flat_msvc.zip"
-    }),
+cc_test(
+    name="nested_compile_test",
+    srcs=["c_compile_test.c"],
+    deps=[":test_nested"],
 )
 
 diff_test(
-    name = "nested_zip_test",
-    file1 = ":example_zipped_test_nested",
-    file2 = select({
-        "@platforms//os:linux":"//rules_osee_examples/c_compile_test/__snapshot__:test_nested_gcc.zip",
-        "@platforms//os:windows":"//rules_osee_examples/c_compile_test/__snapshot__:test_nested_msvc.zip"
-    })
+    name = "flat_srcs_diff_test",
+    file1 = ":processed_srcs",
+    file2 = "//rules_osee_examples/c_compile_test/__snapshot__:hello_world.c",
 )
+
+diff_test(
+    name = "hdrs_diff_test",
+    file1 = ":processed_hdrs",
+    file2 = "//rules_osee_examples/c_compile_test/__snapshot__:test.h",
+)
+
+diff_test(
+    name = "flat_subhdrs_diff_test",
+    file1 = ":processed_subhdrs",
+    file2 = "//rules_osee_examples/c_compile_test/__snapshot__:level3_level4_test2.h",
+)
+
+diff_test(
+    name = "nested_subhdrs_diff_test",
+    file1 = "//rules_osee_examples/c_compile_test/level1/level2:processed_subhdrs",
+    file2 = "//rules_osee_examples/c_compile_test/__snapshot__:level1_level2_test2.h",
+)
+
 exports_files(["PRODUCT_A.json"])

@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -3258,7 +3259,8 @@ public class OrcsApplicabilityOps implements OrcsApplicability {
          //create the constraint setting based on the name of the feature
 
          //create the constraint values based on the values of the feature
-         List<String> values = art.fetchAttributesAsStringList(CoreAttributeTypes.Value);
+         List<String> values = new ArrayList<>(art.fetchAttributesAsStringList(CoreAttributeTypes.Value));
+         values.sort(Comparator.naturalOrder());
          if (art.getSoleAttributeValue(CoreAttributeTypes.FeatureMultivalued).equals(true)) {
             //write out multi-value features so they can be used in an OR'd fashion since bazel can't have multiple constraints per platform see #8763 on bazel's github
             for (int i = 0; i < values.size(); i++) {
@@ -3538,7 +3540,7 @@ public class OrcsApplicabilityOps implements OrcsApplicability {
 
    @Override
    public String getBazelWorkspaceFile() {
-      return "workspace(name = \"osee_applicability\") \r\n load(\"@bazel_tools//tools/build_defs/repo:http.bzl\", \"http_archive\") \r\n" + "http_archive(\r\n" + "    name = \"bazel_skylib\",\r\n" + "    sha256 = \"cd55a062e763b9349921f0f5db8c3933288dc8ba4f76dd9416aac68acee3cb94\",\r\n" + "    urls = [\r\n" + "        \"https://mirror.bazel.build/github.com/bazelbuild/bazel-skylib/releases/download/1.5.0/bazel-skylib-1.5.0.tar.gz\",\r\n" + "        \"https://github.com/bazelbuild/bazel-skylib/releases/download/1.5.0/bazel-skylib-1.5.0.tar.gz\",\r\n" + "    ],\r\n" + ")\r\n\r\n" + "load(\"@bazel_skylib//:workspace.bzl\", \"bazel_skylib_workspace\") +\r\n bazel_skylib_workspace()";
+      return "workspace(name = \"osee_applicability\")\r\nload(\"@bazel_tools//tools/build_defs/repo:http.bzl\", \"http_archive\")\r\n" + "http_archive(\r\n" + "    name = \"bazel_skylib\",\r\n" + "    sha256 = \"cd55a062e763b9349921f0f5db8c3933288dc8ba4f76dd9416aac68acee3cb94\",\r\n" + "    urls = [\r\n" + "        \"https://mirror.bazel.build/github.com/bazelbuild/bazel-skylib/releases/download/1.5.0/bazel-skylib-1.5.0.tar.gz\",\r\n" + "        \"https://github.com/bazelbuild/bazel-skylib/releases/download/1.5.0/bazel-skylib-1.5.0.tar.gz\",\r\n" + "    ],\r\n" + ")\r\n\r\n" + "load(\"@bazel_skylib//:workspace.bzl\", \"bazel_skylib_workspace\")\r\nbazel_skylib_workspace()";
    }
 
    @Override

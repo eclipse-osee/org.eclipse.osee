@@ -101,7 +101,7 @@ mod tests {
             input.as_char() == '/'
         }
 
-        fn start_comment_multi_line_tag<'x>(&self) -> &'x str {
+        fn start_comment_multi_line_tag(&self) -> &str {
             "/*"
         }
 
@@ -118,7 +118,7 @@ mod tests {
             input.as_char() == '`'
         }
 
-        fn start_comment_single_line_terminated_tag<'x>(&self) -> &'x str {
+        fn start_comment_single_line_terminated_tag(&self) -> &str {
             "``"
         }
 
@@ -135,7 +135,7 @@ mod tests {
             input.as_char() == '/'
         }
 
-        fn end_comment_multi_line_tag<'x>(&self) -> &'x str {
+        fn end_comment_multi_line_tag(&self) -> &str {
             "*/"
         }
 
@@ -153,7 +153,7 @@ mod tests {
             input.as_char() == '`'
         }
 
-        fn end_comment_single_line_tag<'x>(&self) -> &'x str {
+        fn end_comment_single_line_tag(&self) -> &str {
             "``"
         }
 

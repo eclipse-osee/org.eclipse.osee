@@ -158,6 +158,7 @@ where
                 }
                 let successful_node = process_config_group_else(transformer, position, tokens)?;
                 container.add_expr(successful_node);
+                break;
             }
             LexerToken::ConfigurationGroupElseIf(position) => {
                 let node_to_add = process_config_group(transformer, position);
