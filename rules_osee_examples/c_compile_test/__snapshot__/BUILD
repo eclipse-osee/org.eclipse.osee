@@ -10,4 +10,9 @@
 # Contributors:
 #     Boeing - initial API and implementation
 # 
-exports_files(["test_flat_gcc.zip","test_nested_gcc.zip","test_flat_msvc.zip","test_nested_msvc.zip"])
+exports_files([
+    "hello_world.c",
+    "test.h",
+    "level3_level4_test2.h",
+    "level1_level2_test2.h",
+])

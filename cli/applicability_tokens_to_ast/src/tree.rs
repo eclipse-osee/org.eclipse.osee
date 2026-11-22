@@ -16,7 +16,8 @@ use applicability::applic_tag::ApplicabilityTagTypes;
 use applicability_lexer_base::position::Position;
 use applicability_match::{MatchApplicability, MatchApplicabilityError};
 use applicability_parser_types::applic_tokens::{
-    ApplicTokens, ApplicabilityNestedNotAndTag, ApplicabilityNestedNotOrTag, MatchToken,
+    ApplicTokens, ApplicabilityNestedAndTag, ApplicabilityNestedNotAndTag,
+    ApplicabilityNestedNotOrTag, ApplicabilityNestedOrTag, MatchToken,
 };
 use feature_definition::FeatureDefinition;
 
@@ -264,40 +265,30 @@ impl<Input> ApplicabilityExprContainerWithPosition<Input> {
     {
         self.contents
             .iter()
-            .filter(|expr| {
-                matches!(
-                    expr,
-                    ApplicabilityExprKind::Tag(_) | ApplicabilityExprKind::TagNot(_)
-                )
-            })
-            .map(|tag| match tag {
+            .filter_map(|expr| match expr {
                 ApplicabilityExprKind::Tag(applicability_expr_tag) => {
-                    applicability_expr_tag.tag.clone()
+                    Some((false, applicability_expr_tag.tag.clone()))
                 }
                 ApplicabilityExprKind::TagNot(applicability_expr_tag) => {
-                    applicability_expr_tag.tag.clone()
+                    Some((true, applicability_expr_tag.tag.clone()))
                 }
-                ApplicabilityExprKind::None(_) => {
-                    vec![]
-                }
-                ApplicabilityExprKind::Text(_) => vec![],
-                ApplicabilityExprKind::TagContainer(applicability_expr_container_with_position) => {
-                    applicability_expr_container_with_position.get_total_tags()
-                }
-                ApplicabilityExprKind::Substitution(_) => vec![], //substitution tags aren't valuable when trying to assess the total applicability
+                _ => None,
             })
-            .filter(|x| !x.is_empty())
+            .filter(|(_, tags)| !tags.is_empty())
             .enumerate()
-            .fold(vec![], |mut acc, (index, element)| {
-                if index == 0 {
-                    acc.push(ApplicTokens::NestedNotOr(ApplicabilityNestedNotOrTag(
-                        element, None,
-                    )));
-                } else {
-                    acc.push(ApplicTokens::NestedNotAnd(ApplicabilityNestedNotAndTag(
-                        element, None,
-                    )));
-                }
+            .fold(vec![], |mut acc, (index, (is_negated, element))| {
+                // Else matches only when all preceding branches fail (!Tag or !(!Tag) == Tag).
+                let token = match (index, is_negated) {
+                    (0, false) => {
+                        ApplicTokens::NestedNotOr(ApplicabilityNestedNotOrTag(element, None))
+                    }
+                    (0, true) => ApplicTokens::NestedOr(ApplicabilityNestedOrTag(element, None)),
+                    (_, false) => {
+                        ApplicTokens::NestedNotAnd(ApplicabilityNestedNotAndTag(element, None))
+                    }
+                    (_, true) => ApplicTokens::NestedAnd(ApplicabilityNestedAndTag(element, None)),
+                };
+                acc.push(token);
                 acc
             })
     }
@@ -355,7 +346,8 @@ mod tests {
         use applicability::applic_tag::ApplicabilityTag;
         use applicability_parser_types::applic_tokens::{
             ApplicTokens, ApplicabilityAndTag, ApplicabilityNestedAndTag,
-            ApplicabilityNestedNotAndTag, ApplicabilityNestedNotOrTag, ApplicabilityNoTag,
+            ApplicabilityNestedNotAndTag, ApplicabilityNestedNotOrTag, ApplicabilityNestedOrTag,
+            ApplicabilityNoTag,
         };
 
         use crate::{
@@ -449,6 +441,67 @@ mod tests {
                     ))
                 ]
             )
+        }
+
+        #[test]
+        fn test_total_tag_with_tag_not() {
+            let container = ApplicabilityExprContainerWithPosition {
+                contents: vec![
+                    ApplicabilityExprKind::TagNot(ApplicabilityExprTag {
+                        tag: vec![ApplicTokens::NoTag(ApplicabilityNoTag(
+                            ApplicabilityTag {
+                                tag: "APPLIC_1",
+                                value: "Included".to_string(),
+                            },
+                            None,
+                        ))],
+                        kind: ApplicabilityKind::Feature,
+                        contents: vec![],
+                        start_position: UpdatableValue::new((0, 0, 0)),
+                        end_position: UpdatableValue::new((0, 0, 0)),
+                    }),
+                    ApplicabilityExprKind::Tag(ApplicabilityExprTag {
+                        tag: vec![ApplicTokens::NoTag(ApplicabilityNoTag(
+                            ApplicabilityTag {
+                                tag: "APPLIC_2",
+                                value: "Included".to_string(),
+                            },
+                            None,
+                        ))],
+                        kind: ApplicabilityKind::Feature,
+                        contents: vec![],
+                        start_position: UpdatableValue::new((0, 0, 0)),
+                        end_position: UpdatableValue::new((0, 0, 0)),
+                    }),
+                ],
+                start_position: UpdatableValue::new((0, 0, 0)),
+                end_position: UpdatableValue::new((0, 0, 0)),
+            };
+            assert_eq!(
+                container.get_total_tags(),
+                vec![
+                    ApplicTokens::NestedOr(ApplicabilityNestedOrTag(
+                        vec![ApplicTokens::NoTag(ApplicabilityNoTag(
+                            ApplicabilityTag {
+                                tag: "APPLIC_1",
+                                value: "Included".to_string()
+                            },
+                            None
+                        ))],
+                        None
+                    )),
+                    ApplicTokens::NestedNotAnd(ApplicabilityNestedNotAndTag(
+                        vec![ApplicTokens::NoTag(ApplicabilityNoTag(
+                            ApplicabilityTag {
+                                tag: "APPLIC_2",
+                                value: "Included".to_string()
+                            },
+                            None
+                        ))],
+                        None
+                    ))
+                ]
+            );
         }
     }
 }

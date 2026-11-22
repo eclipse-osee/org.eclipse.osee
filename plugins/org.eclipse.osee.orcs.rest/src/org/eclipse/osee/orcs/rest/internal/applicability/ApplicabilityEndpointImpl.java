@@ -15,14 +15,18 @@ package org.eclipse.osee.orcs.rest.internal.applicability;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
@@ -701,6 +705,24 @@ public class ApplicabilityEndpointImpl implements ApplicabilityEndpoint {
             CoreRelationTypes.PlConfigurationGroup_Group).asArtifacts());
    }
 
+   private static final Comparator<ArtifactToken> ARTIFACT_NAME_ID_ORDER =
+      Comparator.comparing(ArtifactToken::getName).thenComparing(ArtifactId::getId);
+   private static final LocalDateTime DETERMINISTIC_ZIP_TIME = LocalDateTime.of(1980, 1, 1, 0, 0);
+   private static final ObjectMapper BAZEL_JSON_MAPPER = createBazelJsonMapper();
+
+   @SuppressWarnings("deprecation")
+   private static ObjectMapper createBazelJsonMapper() {
+      ObjectMapper mapper = new ObjectMapper();
+      mapper.configure(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY, true);
+      return mapper;
+   }
+
+   private static ZipEntry createDeterministicZipEntry(String name) {
+      ZipEntry entry = new ZipEntry(name);
+      entry.setTimeLocal(DETERMINISTIC_ZIP_TIME);
+      return entry;
+   }
+
    @Override
    public Response getBazelZip(String productType) {
       ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
@@ -711,15 +733,17 @@ public class ApplicabilityEndpointImpl implements ApplicabilityEndpoint {
          if (!productType.isEmpty()) {
             featureQuery = featureQuery.andAttributeIs(CoreAttributeTypes.ProductApplicability, productType);
          }
-         List<ArtifactReadable> features = featureQuery.asArtifacts();
+         List<ArtifactReadable> features = new ArrayList<>(featureQuery.asArtifacts());
+         features.sort(ARTIFACT_NAME_ID_ORDER);
          QueryBuilder configurationQuery =
             orcsApi.getQueryFactory().fromBranch(branch).andIsOfType(CoreArtifactTypes.BranchView);
          if (!productType.isEmpty()) {
             configurationQuery =
                configurationQuery.andAttributeIs(CoreAttributeTypes.ProductApplicability, productType);
          }
-         List<ArtifactReadable> configurations =
-            configurationQuery.follow(CoreRelationTypes.PlConfigurationGroup_Group).asArtifacts();
+         List<ArtifactReadable> configurations = new ArrayList<>(
+            configurationQuery.follow(CoreRelationTypes.PlConfigurationGroup_Group).asArtifacts());
+         configurations.sort(ARTIFACT_NAME_ID_ORDER);
          QueryBuilder configurationGroupQuery =
             orcsApi.getQueryFactory().fromBranch(branch).andIsOfType(CoreArtifactTypes.GroupArtifact).andRelatedTo(
                CoreRelationTypes.DefaultHierarchical_Parent, CoreArtifactTokens.PlCfgGroupsFolder);
@@ -727,76 +751,70 @@ public class ApplicabilityEndpointImpl implements ApplicabilityEndpoint {
             configurationGroupQuery =
                configurationGroupQuery.andAttributeIs(CoreAttributeTypes.ProductApplicability, productType);
          }
-         List<ArtifactReadable> configurationGroups =
-            configurationGroupQuery.follow(CoreRelationTypes.PlConfigurationGroup_BranchView).asArtifacts();
-         ZipEntry configurationFile = new ZipEntry("config/BUILD.bazel");
-         configurationFile.setTime(0);
+         List<ArtifactReadable> configurationGroups = new ArrayList<>(
+            configurationGroupQuery.follow(CoreRelationTypes.PlConfigurationGroup_BranchView).asArtifacts());
+         configurationGroups.sort(ARTIFACT_NAME_ID_ORDER);
+         ZipEntry configurationFile = createDeterministicZipEntry("config/BUILD.bazel");
          zipOutputStream.putNextEntry(configurationFile);
-         zipOutputStream.write(ops.getConfigurationBazelFile(branch, configurationGroups, configurations).getBytes());
-         zipOutputStream.closeEntry();
-         ZipEntry configurationPlatformFile = new ZipEntry("platforms/configurations/BUILD.bazel");
-         configurationPlatformFile.setTime(0);
-         zipOutputStream.putNextEntry(configurationPlatformFile);
          zipOutputStream.write(
-            ops.getConfigurationPlatformBazelFile(branch, configurations, configurationGroups, features).getBytes());
+            ops.getConfigurationBazelFile(branch, configurationGroups, configurations).getBytes(StandardCharsets.UTF_8));
          zipOutputStream.closeEntry();
-         ZipEntry configurationGroupPlatformFile = new ZipEntry("platforms/configuration-groups/BUILD.bazel");
-         configurationGroupPlatformFile.setTime(0);
+         ZipEntry configurationPlatformFile = createDeterministicZipEntry("platforms/configurations/BUILD.bazel");
+         zipOutputStream.putNextEntry(configurationPlatformFile);
+         zipOutputStream.write(ops.getConfigurationPlatformBazelFile(branch, configurations, configurationGroups,
+            features).getBytes(StandardCharsets.UTF_8));
+         zipOutputStream.closeEntry();
+         ZipEntry configurationGroupPlatformFile =
+            createDeterministicZipEntry("platforms/configuration-groups/BUILD.bazel");
          zipOutputStream.putNextEntry(configurationGroupPlatformFile);
-         zipOutputStream.write(ops.getConfigurationGroupBazelFile(branch, configurationGroups, features).getBytes());
+         zipOutputStream.write(
+            ops.getConfigurationGroupBazelFile(branch, configurationGroups, features).getBytes(StandardCharsets.UTF_8));
          zipOutputStream.closeEntry();
-         ZipEntry buildFile = new ZipEntry("BUILD.bazel");
-         buildFile.setTime(0);
+         ZipEntry buildFile = createDeterministicZipEntry("BUILD.bazel");
          zipOutputStream.putNextEntry(buildFile);
-         zipOutputStream.write(ops.getBazelBuildFile().getBytes());
+         zipOutputStream.write(ops.getBazelBuildFile().getBytes(StandardCharsets.UTF_8));
          zipOutputStream.closeEntry();
-         ZipEntry workspaceFile = new ZipEntry("WORKSPACE");
-         workspaceFile.setTime(0);
+         ZipEntry workspaceFile = createDeterministicZipEntry("WORKSPACE");
          zipOutputStream.putNextEntry(workspaceFile);
-         zipOutputStream.write(ops.getBazelWorkspaceFile().getBytes());
+         zipOutputStream.write(ops.getBazelWorkspaceFile().getBytes(StandardCharsets.UTF_8));
          zipOutputStream.closeEntry();
-         ZipEntry moduleFile = new ZipEntry("MODULE.bazel");
-         moduleFile.setTime(0);
+         ZipEntry moduleFile = createDeterministicZipEntry("MODULE.bazel");
          zipOutputStream.putNextEntry(moduleFile);
-         zipOutputStream.write(ops.getBazelModuleFile().getBytes());
+         zipOutputStream.write(ops.getBazelModuleFile().getBytes(StandardCharsets.UTF_8));
          zipOutputStream.closeEntry();
-         ZipEntry featureFile = new ZipEntry("feature/BUILD.bazel");
-         featureFile.setTime(0);
+         ZipEntry featureFile = createDeterministicZipEntry("feature/BUILD.bazel");
          zipOutputStream.putNextEntry(featureFile);
-         zipOutputStream.write(ops.getFeatureBazelFile(branch, features).getBytes());
+         zipOutputStream.write(ops.getFeatureBazelFile(branch, features).getBytes(StandardCharsets.UTF_8));
          zipOutputStream.closeEntry();
 
          for (ArtifactReadable configuration : configurations) {
-            ZipEntry batFile = new ZipEntry("config_files/" + configuration.getName().replace(" ", "_") + ".json");
-            batFile.setTime(0);
+            ZipEntry batFile =
+               createDeterministicZipEntry("config_files/" + configuration.getName().replace(" ", "_") + ".json");
             zipOutputStream.putNextEntry(batFile);
             Collection<BatConfigFile> batConfigFile = ops.getBatConfigurationFile(branch, configuration, features);
-            ObjectMapper mapper = new ObjectMapper();
-            byte[] valueToWrite = mapper.writeValueAsBytes(batConfigFile);
+            byte[] valueToWrite = BAZEL_JSON_MAPPER.writeValueAsBytes(batConfigFile);
             zipOutputStream.write(valueToWrite);
             zipOutputStream.closeEntry();
          }
          for (ArtifactReadable configurationGroup : configurationGroups) {
-            ZipEntry batFile = new ZipEntry("config_files/" + configurationGroup.getName().replace(" ", "_") + ".json");
-            batFile.setTime(0);
+            ZipEntry batFile =
+               createDeterministicZipEntry("config_files/" + configurationGroup.getName().replace(" ", "_") + ".json");
             zipOutputStream.putNextEntry(batFile);
             Collection<BatGroupFile> batConfigFile =
                ops.getBatConfigurationGroupFile(branch, configurationGroup, features);
-            ObjectMapper mapper = new ObjectMapper();
-            byte[] valueToWrite = mapper.writeValueAsBytes(batConfigFile);
+            byte[] valueToWrite = BAZEL_JSON_MAPPER.writeValueAsBytes(batConfigFile);
             zipOutputStream.write(valueToWrite);
             zipOutputStream.closeEntry();
          }
-         configurations.addAll(configurationGroups);
-         ZipEntry batBuildFile = new ZipEntry("config_files/BUILD.bazel");
-         batBuildFile.setTime(0);
+         List<ArtifactReadable> allConfigs = new ArrayList<>(configurations);
+         allConfigs.addAll(configurationGroups);
+         ZipEntry batBuildFile = createDeterministicZipEntry("config_files/BUILD.bazel");
          zipOutputStream.putNextEntry(batBuildFile);
-         zipOutputStream.write(ops.getBazelConfigFileBuildFile(configurations).getBytes());
+         zipOutputStream.write(ops.getBazelConfigFileBuildFile(allConfigs).getBytes(StandardCharsets.UTF_8));
          zipOutputStream.closeEntry();
-         ZipEntry batDefsFile = new ZipEntry("config_files/defs.bzl");
-         batDefsFile.setTime(0);
+         ZipEntry batDefsFile = createDeterministicZipEntry("config_files/defs.bzl");
          zipOutputStream.putNextEntry(batDefsFile);
-         zipOutputStream.write(ops.getBazelConfigFileDefsFile(configurations).getBytes());
+         zipOutputStream.write(ops.getBazelConfigFileDefsFile(allConfigs).getBytes(StandardCharsets.UTF_8));
          zipOutputStream.closeEntry();
 
       } catch (IOException e) {

@@ -126,6 +126,7 @@ where
                 }
                 let successful_node = process_config_else(transformer, position, tokens)?;
                 container.add_expr(successful_node);
+                break;
             }
             LexerToken::ConfigurationElseIf(position) => {
                 let node_to_add = process_config(transformer, position);

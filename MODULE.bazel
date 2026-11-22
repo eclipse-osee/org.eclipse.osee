@@ -44,7 +44,6 @@ plconfig.config(
     name = "my_product_line",
     osee_url = "http://localhost:8089",
     branch_id = "8",
-    sha256 = "30e77eeea6b35d7308567c30b774bb7fc571efd5511065ded283df76bb7958ea",
 )
 use_repo(
     plconfig,

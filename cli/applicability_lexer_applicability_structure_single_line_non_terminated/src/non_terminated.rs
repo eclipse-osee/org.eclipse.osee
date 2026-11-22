@@ -86,7 +86,10 @@ where
         E: ParseError<I>,
     {
         let start = position()
-            .and(self.start_comment_single_line_non_terminated())
+            .and(verify(
+                self.start_comment_single_line_non_terminated(),
+                |matched: &I| matched.input_len() > 0,
+            ))
             .and(position())
             .map(move |((start, input), end): ((Position, _), Position)| {
                 if preserve_comment {
@@ -177,7 +180,10 @@ where
             tag
         });
         let start2 = position()
-            .and(self.start_comment_single_line_non_terminated())
+            .and(verify(
+                self.start_comment_single_line_non_terminated(),
+                |matched: &I| matched.input_len() > 0,
+            ))
             .and(position())
             .map(|((start, input), end): ((Position, _), Position)| {
                 LexerToken::<I>::SingleLineCommentCharacter(input, (start, end))
@@ -321,7 +327,7 @@ mod tests {
             input.as_char() == '/'
         }
 
-        fn start_comment_multi_line_tag<'x>(&self) -> &'x str {
+        fn start_comment_multi_line_tag(&self) -> &str {
             "/*"
         }
 
@@ -338,7 +344,7 @@ mod tests {
             input.as_char() == '`'
         }
 
-        fn start_comment_single_line_non_terminated_tag<'x>(&self) -> &'x str {
+        fn start_comment_single_line_non_terminated_tag(&self) -> &str {
             "``"
         }
 
@@ -355,7 +361,7 @@ mod tests {
             input.as_char() == '/'
         }
 
-        fn end_comment_multi_line_tag<'x>(&self) -> &'x str {
+        fn end_comment_multi_line_tag(&self) -> &str {
             "*/"
         }
 

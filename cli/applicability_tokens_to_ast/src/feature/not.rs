@@ -101,6 +101,7 @@ where
                 }
                 let successful_node = process_feature_else(transformer, position, tokens)?;
                 container.add_expr(successful_node);
+                break;
             }
             LexerToken::FeatureElseIf(position) => {
                 let node_to_add = process_feature(transformer, position);

@@ -39,7 +39,7 @@ load("@aspect_bazel_lib//lib:repositories.bzl", "aspect_bazel_lib_dependencies")
 aspect_bazel_lib_dependencies()
 local_repository(
     name="rules_osee",
-    path="../"
+    path="../../rules_osee"
 )
 load("@rules_osee//ple:repositories.bzl", "ple_register_toolchains")
 ple_register_toolchains()
@@ -47,5 +47,4 @@ load("@rules_osee//plconfig:repositories.bzl","product_line_config")
 product_line_config(
     name="my_product_line",            
     osee_url="http://localhost:8089",
-    branch_id="8",
-    sha256="30e77eeea6b35d7308567c30b774bb7fc571efd5511065ded283df76bb7958ea")
+    branch_id="8")

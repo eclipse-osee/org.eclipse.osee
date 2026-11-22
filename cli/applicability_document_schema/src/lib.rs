@@ -242,7 +242,7 @@ pub enum DocTypeConfig<'a, 'b, 'c, 'd, 'e> {
     Rust(ApplicabilityRustLexerConfig<'a, 'b, 'c, 'd, 'e>),
     Latex(ApplicabilityLatexLexerConfig<'a, 'b>),
     Plantuml(ApplicabilityPlantumlLexerConfig<'a, 'b, 'c, 'd>),
-    Custom(ApplicabilityCustomLexerConfig<'a, 'b, 'c, 'd>),
+    Custom(ApplicabilityCustomLexerConfig),
     #[default]
     NotSupported,
 }
@@ -259,8 +259,8 @@ pub fn get_doc_config<'a, 'b, 'c, 'd, 'e>(
         }
         SupportedSchema::ConfLike => DocTypeConfig::Conf(ApplicabilityConfLexerConfig::default()),
         SupportedSchema::LaTeX => DocTypeConfig::Latex(ApplicabilityLatexLexerConfig::default()),
-        SupportedSchema::Custom(_, _) => {
-            DocTypeConfig::Custom(ApplicabilityCustomLexerConfig::new("", ""))
+        SupportedSchema::Custom(start, end) => {
+            DocTypeConfig::Custom(ApplicabilityCustomLexerConfig::new(&start, &end))
         }
         SupportedSchema::NotSupported => DocTypeConfig::NotSupported,
         SupportedSchema::Plantuml => {

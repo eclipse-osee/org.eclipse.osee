@@ -154,28 +154,27 @@ where
         &mut self,
         input: LocatedSpan<I1, TokenPosition>,
     ) -> nom::PResult<OM, LocatedSpan<I1, TokenPosition>, Self::Output, Self::Error> {
-        let mut parser = self
-            .config
-            .identify_comments()
-            .map_res(|o| {
-                let res: Result<
-                    TokenizeCommentsResult<I1>,
-                    Err<Error<LocatedSpan<I1, TokenPosition>>>,
-                > = o
-                    .into_iter()
-                    .map(
-                        |comment: DocumentStructureToken<LocatedSpan<I1, TokenPosition>>| {
-                            find_applicability_structure_for_document_structure(
-                                self.config,
-                                comment,
-                            )
-                        },
-                    )
-                    .flatten_ok()
-                    .collect();
-                Ok(res)
+        let mut parser = self.config.identify_comments().map_res(|o| {
+            let res: Result<
+                TokenizeCommentsResult<I1>,
+                Err<Error<LocatedSpan<I1, TokenPosition>>>,
+            > = o
+                .into_iter()
+                .map(
+                    |comment: DocumentStructureToken<LocatedSpan<I1, TokenPosition>>| {
+                        find_applicability_structure_for_document_structure(self.config, comment)
+                    },
+                )
+                .flatten_ok()
+                .collect();
+            res.map_err(|err| match err {
+                Err::Error(e) | Err::Failure(e) => e,
+                Err::Incomplete(_) => Error::new(
+                    LocatedSpan::new_extra(I1::default(), Default::default()),
+                    nom::error::ErrorKind::Complete,
+                ),
             })
-            .map(|x| unsafe { x.unwrap_unchecked() });
+        });
         parser.process::<OM>(input)
     }
 }
