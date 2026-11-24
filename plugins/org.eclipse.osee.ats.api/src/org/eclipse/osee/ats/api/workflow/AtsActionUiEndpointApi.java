@@ -85,6 +85,6 @@ public interface AtsActionUiEndpointApi {
    @Path("{id}/workflow")
    @GET
    @Produces(MediaType.TEXT_HTML)
-   String getWorkflow(@PathParam("id") String id);
+   String getWorkflowHtml(@PathParam("id") String id);
 
 }
