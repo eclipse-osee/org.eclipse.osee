@@ -30,6 +30,7 @@ import org.eclipse.osee.ats.core.workflow.log.AtsLogUtility;
 import org.eclipse.osee.ats.ide.editor.WorkflowEditor;
 import org.eclipse.osee.ats.ide.internal.Activator;
 import org.eclipse.osee.ats.ide.internal.AtsApiService;
+import org.eclipse.osee.ats.ide.util.widgets.xx.XXReviewInfoWfeWidget;
 import org.eclipse.osee.ats.ide.util.widgets.xx.XXTaskInfoWfeWidget;
 import org.eclipse.osee.ats.ide.workdef.XWidgetWorkDefRenderer;
 import org.eclipse.osee.ats.ide.workflow.AbstractWorkflowArtifact;
@@ -80,6 +81,7 @@ public final class WfeWorkflowSection extends SectionPart {
    private final WorkflowEditor editor;
    private final AtsApi atsApi;
    private boolean pinned;
+   private XXReviewInfoWfeWidget reviewInfoXWidget;
    private XXTaskInfoWfeWidget taskInfoXWidget;
    private XFormToolkit toolkit;
    private Composite workComp;
@@ -151,8 +153,7 @@ public final class WfeWorkflowSection extends SectionPart {
     */
    private void refreshStateTitle() {
       boolean isCurrentState = isCurrentState();
-      String currentStateTitle =
-         getCurrentStateTitle(sma, stateDef.getName(), isCurrentState, stateDef.isCancelled());
+      String currentStateTitle = getCurrentStateTitle(sma, stateDef.getName(), isCurrentState, stateDef.isCancelled());
       if (!currentStateTitle.equals(section.getText())) {
          section.setText(currentStateTitle);
       }
@@ -247,6 +248,7 @@ public final class WfeWorkflowSection extends SectionPart {
       }
 
       createTaskFooter();
+      createReviewFooter();
 
       computeTextSizesAndReflow();
       return workComp;
@@ -299,11 +301,21 @@ public final class WfeWorkflowSection extends SectionPart {
    private void createTaskFooter() {
       if (sma instanceof TeamWorkFlowArtifact) {
          Composite comp = new Composite(workComp, SWT.None);
-         GridLayout layout = new GridLayout(6, false);
+         GridLayout layout = ALayout.getZeroMarginLayout(6, false);
          comp.setLayout(layout);
          comp.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
-         taskInfoXWidget = new XXTaskInfoWfeWidget((TeamWorkFlowArtifact) sma, comp);
+         taskInfoXWidget = new XXTaskInfoWfeWidget(getManagedForm(), (TeamWorkFlowArtifact) sma, comp, editor);
          xWidgets.add(taskInfoXWidget);
+      }
+   }
+
+   private void createReviewFooter() {
+      if (sma.isTeamWorkflow()) {
+         Composite comp = new Composite(workComp, SWT.NONE);
+         comp.setLayout(ALayout.getZeroMarginLayout(6, false));
+         comp.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
+         reviewInfoXWidget = new XXReviewInfoWfeWidget(this, (TeamWorkFlowArtifact) sma, stateDef, comp);
+         xWidgets.add(reviewInfoXWidget);
       }
    }
 

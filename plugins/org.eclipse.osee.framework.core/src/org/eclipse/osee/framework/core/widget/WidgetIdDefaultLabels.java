@@ -82,6 +82,7 @@ public final class WidgetIdDefaultLabels {
       widgetIdToLabel.put("XXProgramAiWidget", "Program");
       widgetIdToLabel.put("XXRemainingHoursWfeWidget", "Remaining Hours");
       widgetIdToLabel.put("XXReviewFormalTypeWidget", "Review Type");
+      widgetIdToLabel.put("XXReviewInfoWfeWidget", "Reviews");
       widgetIdToLabel.put("XXTargetedVersionWidget", "Targeted Version");
       widgetIdToLabel.put("XXTaskInfoWfeWidget", "Tasks");
       widgetIdToLabel.put("XXTeamDefinitionWidget", "Team Definition(s)");

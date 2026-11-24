@@ -219,6 +219,7 @@ public class ReportXWidgetMapping {
       add("XXTotalHoursSpentWfeWidget", Category.WORKFLOW_STATE, "XTotalHoursSpentWfeWidget");
       add("XXTitleWfeWidget", Category.WORKFLOW_STATE, "XTitleWfeWidget");
       add("XXWorkflowNotesWfeWidget", Category.WORKFLOW_STATE, "XWorkflowNotesWfeWidget");
+      add("XXReviewInfoWfeWidget", Category.WORKFLOW_STATE, "ReviewInfoXWidget");
       add("XXTaskInfoWfeWidget", Category.WORKFLOW_STATE, "TaskInfoXWidget");
       add("XXSignByAndDateArtWidget", Category.WORKFLOW_STATE, "XSignByAndDateWidget");
       add("XXBlockWfeWidget", Category.WORKFLOW_STATE, "XBlockWfeWidget");
