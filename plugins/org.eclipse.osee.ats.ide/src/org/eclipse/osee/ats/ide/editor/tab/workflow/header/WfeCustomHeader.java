@@ -95,7 +95,8 @@ public class WfeCustomHeader extends Composite {
    private void createBody() {
 
       XWidgetWorkDefRenderer workDefPage =
-         new XWidgetWorkDefRenderer(workItem, workItem.getWorkDefinition(), null, getLayoutItems());
+         new XWidgetWorkDefRenderer(workItem, workItem.getWorkDefinition(), wfArt.getStateDefinition(),
+            getLayoutItems());
       workDefPage.createBody(managedForm, this, wfArt, null, true);
       widgets.addAll(workDefPage.getXWidgets());
 

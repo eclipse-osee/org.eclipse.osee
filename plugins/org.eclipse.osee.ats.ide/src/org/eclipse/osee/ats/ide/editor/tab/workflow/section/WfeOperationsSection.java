@@ -16,6 +16,7 @@ package org.eclipse.osee.ats.ide.editor.tab.workflow.section;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import org.eclipse.jface.action.Action;
 import org.eclipse.osee.ats.ide.actions.AccessControlAction;
 import org.eclipse.osee.ats.ide.actions.CreateActionFromTaskAction;
 import org.eclipse.osee.ats.ide.actions.DeletePurgeAtsArtifactsAction;
@@ -42,10 +43,12 @@ import org.eclipse.osee.ats.ide.editor.tab.workflow.util.WfeReloadAction;
 import org.eclipse.osee.ats.ide.internal.Activator;
 import org.eclipse.osee.ats.ide.internal.AtsApiService;
 import org.eclipse.osee.ats.ide.operation.CreateDecisionReviewAction;
+import org.eclipse.osee.ats.ide.operation.CreatePeerReviewAction;
 import org.eclipse.osee.ats.ide.operation.MoveTeamWorkflowsAction;
 import org.eclipse.osee.ats.ide.workflow.duplicate.DuplicateWorkflowAction;
 import org.eclipse.osee.ats.ide.workflow.task.TaskArtifact;
 import org.eclipse.osee.ats.ide.workflow.teamwf.TeamWorkFlowArtifact;
+import org.eclipse.osee.framework.core.widget.XOption;
 import org.eclipse.osee.framework.logging.OseeLevel;
 import org.eclipse.osee.framework.logging.OseeLog;
 import org.eclipse.osee.framework.plugin.core.util.ExtensionDefinedObjects;
@@ -122,7 +125,7 @@ public class WfeOperationsSection extends SectionPart {
       }
 
       final Composite sectionBody = toolkit.createComposite(section, SWT.NONE);
-      sectionBody.setLayout(new GridLayout(3, false));
+      sectionBody.setLayout(new GridLayout(2, false));
       sectionBody.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
       createImpactsSection(sectionBody, toolkit);
@@ -137,6 +140,12 @@ public class WfeOperationsSection extends SectionPart {
       toolkit.paintBordersFor(section);
       sectionCreated = true;
 
+   }
+
+   private void createActionWidget(Composite parent, Action action) {
+      XXButtonViaActionWidget widget = new XXButtonViaActionWidget(action);
+      widget.set(XOption.NO_COLON);
+      widget.createWidgets(parent, 2);
    }
 
    private void createImpactsSection(Composite parent, FormToolkit toolkit) {
@@ -154,25 +163,22 @@ public class WfeOperationsSection extends SectionPart {
       sectionBody.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
       if (editor.getWorkItem().isTeamWorkflow()) {
-         new XXButtonViaActionWidget(
-            new EditActionableItemsAction((TeamWorkFlowArtifact) editor.getWorkItem())).createWidgets(sectionBody, 2);
-         new XXButtonViaActionWidget(new DuplicateWorkflowAction(
-            Collections.singleton((TeamWorkFlowArtifact) editor.getWorkItem()))).createWidgets(sectionBody, 2);
-         new XXButtonViaActionWidget(
-            new ModifyActionableItemAction((TeamWorkFlowArtifact) editor.getWorkItem())).createWidgets(sectionBody, 2);
-         new XXButtonViaActionWidget(new AccessControlAction(editor.getWorkItem())).createWidgets(sectionBody, 2);
+         createActionWidget(sectionBody, new EditActionableItemsAction((TeamWorkFlowArtifact) editor.getWorkItem()));
+         createActionWidget(sectionBody,
+            new DuplicateWorkflowAction(Collections.singleton((TeamWorkFlowArtifact) editor.getWorkItem())));
+         createActionWidget(sectionBody,
+            new ModifyActionableItemAction((TeamWorkFlowArtifact) editor.getWorkItem()));
+         createActionWidget(sectionBody, new AccessControlAction(editor.getWorkItem()));
       }
       if (editor.getWorkItem().isTask()) {
-         new XXButtonViaActionWidget(
-            new CreateActionFromTaskAction(Collections.singleton((TaskArtifact) editor.getWorkItem()))).createWidgets(
-               sectionBody, 2);
-         new XXButtonViaActionWidget(
-            new RestoreTasksFromActions(Collections.singleton((TaskArtifact) editor.getWorkItem()))).createWidgets(
-               sectionBody, 2);
+         createActionWidget(sectionBody,
+            new CreateActionFromTaskAction(Collections.singleton((TaskArtifact) editor.getWorkItem())));
+         createActionWidget(sectionBody,
+            new RestoreTasksFromActions(Collections.singleton((TaskArtifact) editor.getWorkItem())));
       }
       if (editor.getWorkItem().isTeamWorkflow()) {
-         new XXButtonViaActionWidget(new CreateTasksFromActions(
-            Collections.singleton((TeamWorkFlowArtifact) editor.getWorkItem()))).createWidgets(sectionBody, 2);
+         createActionWidget(sectionBody,
+            new CreateTasksFromActions(Collections.singleton((TeamWorkFlowArtifact) editor.getWorkItem())));
       }
       section.setClient(sectionBody);
    }
@@ -189,10 +195,11 @@ public class WfeOperationsSection extends SectionPart {
       sectionBody.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
       if (editor.getWorkItem().isTeamWorkflow()) {
-         new XXButtonViaActionWidget(new DirtyReportAction(editor)).createWidgets(sectionBody, 2);
-         new XXButtonViaActionWidget(new WfeReloadAction(editor.getWorkItem(), editor)).createWidgets(sectionBody, 2);
-         new XXButtonViaActionWidget(new MoveTeamWorkflowsAction()).createWidgets(sectionBody, 2);
-         new XXButtonViaActionWidget(new CreateDecisionReviewAction(editor)).createWidgets(sectionBody, 2);
+         createActionWidget(sectionBody, new DirtyReportAction(editor));
+         createActionWidget(sectionBody, new WfeReloadAction(editor.getWorkItem(), editor));
+         createActionWidget(sectionBody, new MoveTeamWorkflowsAction());
+         createActionWidget(sectionBody, new CreatePeerReviewAction(editor));
+         createActionWidget(sectionBody, new CreateDecisionReviewAction(editor));
       }
 
       for (IWfeOperationsSection operation : operationsSectionProviders) {
@@ -221,16 +228,14 @@ public class WfeOperationsSection extends SectionPart {
       sectionBody.setLayout(ALayout.getZeroMarginLayout(1, false));
       sectionBody.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
-      new XXButtonViaActionWidget(new DeletePurgeAtsArtifactsAction(editor, false)).createWidgets(sectionBody, 2);
+      createActionWidget(sectionBody, new DeletePurgeAtsArtifactsAction(editor, false));
 
       if (isAdmin) {
-         new XXButtonViaActionWidget(new RefreshDirtyAction(editor)).createWidgets(sectionBody, 2);
+         createActionWidget(sectionBody, new RefreshDirtyAction(editor));
          if (ShowBranchChangeDataAction.isApplicable(editor.getWorkItem())) {
-            new XXButtonViaActionWidget(new ShowBranchChangeDataAction(editor.getWorkItem())).createWidgets(sectionBody,
-               2);
+            createActionWidget(sectionBody, new ShowBranchChangeDataAction(editor.getWorkItem()));
          }
-         new XXButtonViaActionWidget(
-            new MoveWorkflowWorkingBranchToWorkflowAction(editor, AtsApiService.get())).createWidgets(sectionBody, 2);
+         createActionWidget(sectionBody, new MoveWorkflowWorkingBranchToWorkflowAction(editor, AtsApiService.get()));
       }
 
       for (IWfeOperationsSection operation : operationsSectionProviders) {
@@ -252,16 +257,16 @@ public class WfeOperationsSection extends SectionPart {
       sectionBody.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
       try {
-         new XXButtonViaActionWidget(new OpenInAtsWorldAction(editor.getWorkItem())).createWidgets(sectionBody, 2);
-         new XXButtonViaActionWidget(new OpenInSkyWalkerAction(editor.getWorkItem())).createWidgets(sectionBody, 2);
-         new XXButtonViaActionWidget(new ResourceHistoryAction(editor.getWorkItem())).createWidgets(sectionBody, 2);
+         createActionWidget(sectionBody, new OpenInAtsWorldAction(editor.getWorkItem()));
+         createActionWidget(sectionBody, new OpenInSkyWalkerAction(editor.getWorkItem()));
+         createActionWidget(sectionBody, new ResourceHistoryAction(editor.getWorkItem()));
          if (editor.getWorkItem().getParentAWA() != null) {
-            new XXButtonViaActionWidget(new OpenParentAction(editor.getWorkItem())).createWidgets(sectionBody, 2);
+            createActionWidget(sectionBody, new OpenParentAction(editor.getWorkItem()));
          }
          if (AtsApiService.get().getUserService().isAtsAdmin()) {
-            new XXButtonViaActionWidget(new OpenInArtifactEditorAction(editor)).createWidgets(sectionBody, 2);
+            createActionWidget(sectionBody, new OpenInArtifactEditorAction(editor));
          }
-         new XXButtonViaActionWidget(new ShowWorkDefinitionAction()).createWidgets(sectionBody, 2);
+         createActionWidget(sectionBody, new ShowWorkDefinitionAction());
       } catch (Exception ex) {
          OseeLog.log(Activator.class, OseeLevel.SEVERE_POPUP, ex);
       }
@@ -281,9 +286,9 @@ public class WfeOperationsSection extends SectionPart {
       sectionBody.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
 
       try {
-         new XXButtonViaActionWidget(new SubscribedAction(editor)).createWidgets(sectionBody, 2);
-         new XXButtonViaActionWidget(new FavoriteAction(editor)).createWidgets(sectionBody, 2);
-         new XXButtonViaActionWidget(new EmailActionAction(editor)).createWidgets(sectionBody, 2);
+         createActionWidget(sectionBody, new SubscribedAction(editor));
+         createActionWidget(sectionBody, new FavoriteAction(editor));
+         createActionWidget(sectionBody, new EmailActionAction(editor));
       } catch (Exception ex) {
          OseeLog.log(Activator.class, OseeLevel.SEVERE_POPUP, ex);
       }
