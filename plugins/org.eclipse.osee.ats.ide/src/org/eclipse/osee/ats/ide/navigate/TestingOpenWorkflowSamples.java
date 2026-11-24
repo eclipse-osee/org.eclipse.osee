@@ -16,16 +16,23 @@ package org.eclipse.osee.ats.ide.navigate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
-import org.eclipse.jface.dialogs.MessageDialog;
-import org.eclipse.osee.ats.api.data.AtsAttributeTypes;
+import java.util.Set;
+import org.eclipse.jface.dialogs.Dialog;
+import org.eclipse.jface.dialogs.IDialogConstants;
+import org.eclipse.jface.window.Window;
 import org.eclipse.osee.ats.api.data.AtsUserGroups;
 import org.eclipse.osee.ats.api.util.AtsImage;
 import org.eclipse.osee.ats.api.workdef.model.WorkDefinition;
+import org.eclipse.osee.ats.core.workflow.AtsWorkflowSampleUtil;
 import org.eclipse.osee.ats.ide.editor.WorkflowEditor;
 import org.eclipse.osee.ats.ide.internal.AtsApiService;
 import org.eclipse.osee.ats.ide.workflow.AbstractWorkflowArtifact;
 import org.eclipse.osee.framework.core.data.OseeData;
+import org.eclipse.osee.framework.core.enums.CoreAttributeTypes;
+import org.eclipse.osee.framework.core.enums.QueryOption;
 import org.eclipse.osee.framework.jdk.core.result.XResultData;
 import org.eclipse.osee.framework.skynet.core.artifact.Artifact;
 import org.eclipse.osee.framework.skynet.core.artifact.search.ArtifactQuery;
@@ -35,10 +42,18 @@ import org.eclipse.osee.framework.ui.skynet.artifact.editor.ArtifactEditor;
 import org.eclipse.osee.framework.ui.skynet.results.ResultsEditor;
 import org.eclipse.osee.framework.ui.skynet.results.XResultDataUI;
 import org.eclipse.osee.framework.ui.swt.Displays;
+import org.eclipse.osee.framework.ui.swt.Widgets;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.widgets.Button;
+import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Control;
+import org.eclipse.swt.widgets.Label;
+import org.eclipse.swt.widgets.Shell;
 
 /**
- * Finds 1 example workflow for each Work Definition by searching on the Workflow Definition Reference attribute, then
- * opens each in both the Workflow Editor and Artifact Editor and reports results.
+ * Opens workflows tagged as samples in Workflow Editor, HTML from server and the Artifact Editor and reports results.
  *
  * @author Donald G. Dunne
  */
@@ -55,83 +70,71 @@ public class TestingOpenWorkflowSamples extends XNavigateItemAction {
       Displays.ensureInDisplayThread(new Runnable() {
          @Override
          public void run() {
-            if (!MessageDialog.openConfirm(Displays.getActiveShell(), TITLE,
-               "This will find 1 example workflow for each Work Definition and open it in both the " //
-                  + "Workflow Editor and Artifact Editor.\n\n" //
-                  + "This WILL open many editors.\n\n" //
-                  + "Continue?")) {
+            OpenWorkflowSamplesDialog dialog = new OpenWorkflowSamplesDialog(Displays.getActiveShell());
+            if (dialog.open() != Window.OK) {
                return;
             }
-            XResultData rd = getResults();
+            XResultData rd = getResults(dialog.isOpenWfe(), dialog.isOpenHtml(), dialog.isOpenAe());
             XResultDataUI.reportAndOpen(rd, TITLE, OseeData.getPath().toFile(), "OpenWorkDefExamples.html", true);
          }
       });
    }
 
-   public static XResultData getResults() {
+   public static XResultData getResults(boolean openWfe, boolean openHtml, boolean openAe) {
       XResultData rd = new XResultData();
-      rd.log("Opening 1 example workflow per Work Definition\n");
-
-      Collection<WorkDefinition> workDefs = AtsApiService.get().getWorkDefinitionService().getAllWorkDefinitions();
+      rd.log("Opening workflows tagged as examples\n");
+      rd.logf("Editors: WFE=%s, HTML=%s, AE=%s%n", openWfe, openHtml, openAe);
 
       List<String> allIds = new ArrayList<>();
       List<String> openedLines = new ArrayList<>();
-
-      for (WorkDefinition workDef : workDefs) {
-         rd.logf("\n=== Work Def: %s (id=%s) ===\n", workDef.getName(), workDef.getId());
-
-         List<Artifact> artifacts;
-         try {
-            artifacts = ArtifactQuery.getArtifactListFromAttribute(AtsAttributeTypes.WorkflowDefinitionReference,
-               String.valueOf(workDef.getId()), AtsApiService.get().getAtsBranch());
-         } catch (Exception ex) {
-            rd.errorf("   Error querying for work def [%s]: %s\n", workDef.getName(), ex.getMessage());
+      List<Artifact> artifacts = ArtifactQuery.getArtifactListFromAttribute(CoreAttributeTypes.StaticId,
+         AtsWorkflowSampleUtil.TESTING_OPEN_WORKFLOW_SAMPLES_STATIC_ID, AtsApiService.get().getAtsBranch(),
+         QueryOption.TOKEN_COUNT__MATCH, QueryOption.TOKEN_DELIMITER__EXACT, QueryOption.TOKEN_MATCH_ORDER__MATCH);
+      reportUncoveredWorkDefinitions(rd, artifacts);
+      if (artifacts.isEmpty()) {
+         rd.log("No tagged sample workflows found\n");
+      }
+      for (int index = 0; index < artifacts.size(); index++) {
+         Artifact artifact = artifacts.get(index);
+         if (!(artifact instanceof AbstractWorkflowArtifact)) {
+            rd.logf("Skipping non-workflow artifact [%s]\n", artifact.getIdString());
             continue;
          }
-
-         if (artifacts.isEmpty()) {
-            rd.logf("   No workflows found\n");
-            continue;
-         }
-
-         Artifact artifact = null;
-         for (Artifact art : artifacts) {
-            if (art instanceof AbstractWorkflowArtifact) {
-               artifact = art;
-               break;
-            }
-         }
-         if (artifact == null) {
-            rd.logf("   No workflow artifacts found (only non-workflow types)\n");
-            continue;
-         }
+         AbstractWorkflowArtifact workflow = (AbstractWorkflowArtifact) artifact;
+         rd.logf("\n=== Work Def: %s (id=%s) ===\n", workflow.getWorkDefinition().getName(),
+            workflow.getWorkDefinition().getId());
          String artInfo = String.format("[%s] type=[%s] id=[%s]", artifact.getName(), artifact.getArtifactTypeName(),
             artifact.getIdString());
-         openedLines.add(String.format("%s - %s - %s",
-            artifact.getSoleAttributeValueAsString(AtsAttributeTypes.AtsId, artifact.getIdString()), workDef.getName(),
+         openedLines.add(String.format("%s - %s - %s", workflow.getAtsId(), workflow.getWorkDefinition().getName(),
             artifact.getName()));
 
-         try {
-            WorkflowEditor.editArtifact((AbstractWorkflowArtifact) artifact);
-            rd.logf("   WFE opened: %s\n", artInfo);
-         } catch (Exception ex) {
-            rd.errorf("   WFE error: %s - %s\n", artInfo, ex.getMessage());
+         if (openWfe) {
+            try {
+               WorkflowEditor.editArtifact(workflow);
+               rd.logf("   WFE opened: %s\n", artInfo);
+            } catch (Exception ex) {
+               rd.errorf("   WFE error: %s - %s\n", artInfo, ex.getMessage());
+            }
          }
 
-         try {
-            String html =
-               AtsApiService.get().getServerEndpoints().getActionUiEndpoint().getWorkflowHtml(artifact.getIdString());
-            ResultsEditor.open("Workflow", artifact.getName(), html);
-            rd.logf("   WFE HTML opened: %s\n", artInfo);
-         } catch (Exception ex) {
-            rd.errorf("   WFE HTML error: %s - %s\n", artInfo, ex.getMessage());
+         if (openHtml) {
+            try {
+               String html = AtsApiService.get().getServerEndpoints().getActionUiEndpoint().getWorkflowHtml(
+                  artifact.getIdString());
+               ResultsEditor.open("Workflow", artifact.getName(), html);
+               rd.logf("   WFE HTML opened: %s\n", artInfo);
+            } catch (Exception ex) {
+               rd.errorf("   WFE HTML error: %s - %s\n", artInfo, ex.getMessage());
+            }
          }
 
-         try {
-            ArtifactEditor.editArtifact(artifact);
-            rd.logf("   ArtEd opened: %s\n", artInfo);
-         } catch (Exception ex) {
-            rd.errorf("   ArtEd error: %s - %s\n", artInfo, ex.getMessage());
+         if (openAe) {
+            try {
+               ArtifactEditor.editArtifact(artifact);
+               rd.logf("   ArtEd opened: %s\n", artInfo);
+            } catch (Exception ex) {
+               rd.errorf("   ArtEd error: %s - %s\n", artInfo, ex.getMessage());
+            }
          }
 
          allIds.add(artifact.getIdString());
@@ -147,8 +150,114 @@ public class TestingOpenWorkflowSamples extends XNavigateItemAction {
       return rd;
    }
 
+   private static void reportUncoveredWorkDefinitions(XResultData rd, Collection<Artifact> artifacts) {
+      Set<Long> coveredWorkDefIds = new HashSet<>();
+      for (Artifact artifact : artifacts) {
+         if (artifact instanceof AbstractWorkflowArtifact) {
+            coveredWorkDefIds.add(((AbstractWorkflowArtifact) artifact).getWorkDefinition().getId());
+         }
+      }
+      List<WorkDefinition> uncovered = new ArrayList<>();
+      for (WorkDefinition workDef : AtsApiService.get().getWorkDefinitionService().getAllWorkDefinitions()) {
+         if (!coveredWorkDefIds.contains(workDef.getId())) {
+            uncovered.add(workDef);
+         }
+      }
+      uncovered.sort(Comparator.comparing(WorkDefinition::toStringWithId));
+      rd.logf("%n=== Registered Work Definitions Not Covered by Tagged Samples (%d) ===%n", uncovered.size());
+      for (WorkDefinition workDef : uncovered) {
+         rd.logf("%s%n", workDef.toStringWithId());
+      }
+      if (uncovered.isEmpty()) {
+         rd.log("All registered Work Definitions are covered.\n");
+      }
+      rd.log("\n");
+   }
+
    @Override
    public String getDescription() {
-      return "Find 1 example workflow for each Work Definition and open in both the Workflow Editor and Artifact Editor with a results report.";
+      return "Open workflows tagged as samples in the selected editors (Workflow Editor, Workflow HTML, Artifact " //
+         + "Editor) with a results report.";
+   }
+
+   private static final class OpenWorkflowSamplesDialog extends Dialog {
+
+      private Button aeButton;
+      private Button htmlButton;
+      private Button wfeButton;
+      private boolean openAe;
+      private boolean openHtml;
+      private boolean openWfe;
+
+      private OpenWorkflowSamplesDialog(Shell parentShell) {
+         super(parentShell);
+      }
+
+      @Override
+      protected Control createDialogArea(Composite parent) {
+         Composite area = (Composite) super.createDialogArea(parent);
+         Composite body = new Composite(area, SWT.NONE);
+         body.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
+         body.setLayout(new GridLayout(1, false));
+
+         Label message = new Label(body, SWT.WRAP);
+         message.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+         message.setText(
+            "Select which editors to open for each tagged workflow sample.\n\n" + "This may open many editors.");
+
+         wfeButton = new Button(body, SWT.CHECK);
+         wfeButton.setText("Workflow Editor (WFE)");
+         wfeButton.setSelection(true);
+         htmlButton = new Button(body, SWT.CHECK);
+         htmlButton.setText("Workflow HTML");
+         aeButton = new Button(body, SWT.CHECK);
+         aeButton.setText("Artifact Editor (AE)");
+         for (Button button : new Button[] {wfeButton, htmlButton, aeButton}) {
+            button.addListener(SWT.Selection, e -> updateOkButton());
+         }
+         return area;
+      }
+
+      @Override
+      protected void createButtonsForButtonBar(Composite parent) {
+         super.createButtonsForButtonBar(parent);
+         updateOkButton();
+      }
+
+      /**
+       * OK needs at least one editor selected; otherwise the run would only produce an empty report.
+       */
+      private void updateOkButton() {
+         Button okButton = getButton(IDialogConstants.OK_ID);
+         if (Widgets.isAccessible(okButton)) {
+            okButton.setEnabled(wfeButton.getSelection() || htmlButton.getSelection() || aeButton.getSelection());
+         }
+      }
+
+      @Override
+      protected void configureShell(Shell shell) {
+         super.configureShell(shell);
+         shell.setText(TITLE);
+      }
+
+      @Override
+      protected void okPressed() {
+         openWfe = wfeButton.getSelection();
+         openHtml = htmlButton.getSelection();
+         openAe = aeButton.getSelection();
+         super.okPressed();
+      }
+
+      private boolean isOpenWfe() {
+         return openWfe;
+      }
+
+      private boolean isOpenHtml() {
+         return openHtml;
+      }
+
+      private boolean isOpenAe() {
+         return openAe;
+      }
    }
 }
