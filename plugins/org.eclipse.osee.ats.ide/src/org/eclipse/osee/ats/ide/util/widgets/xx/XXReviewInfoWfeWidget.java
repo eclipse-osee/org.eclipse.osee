@@ -23,13 +23,11 @@ import org.eclipse.core.runtime.Status;
 import org.eclipse.core.runtime.jobs.Job;
 import org.eclipse.jface.dialogs.IMessageProvider;
 import org.eclipse.jface.dialogs.MessageDialog;
-import org.eclipse.jface.window.Window;
+import org.eclipse.jface.resource.JFaceResources;
 import org.eclipse.osee.ats.api.review.IAtsAbstractReview;
-import org.eclipse.osee.ats.api.review.ReviewFormalType;
 import org.eclipse.osee.ats.api.util.IAtsChangeSet;
 import org.eclipse.osee.ats.api.util.WidgetIdAts;
 import org.eclipse.osee.ats.api.workdef.IStateToken;
-import org.eclipse.osee.ats.api.workdef.model.ReviewBlockType;
 import org.eclipse.osee.ats.api.workflow.transition.TransitionData;
 import org.eclipse.osee.ats.api.workflow.transition.TransitionOption;
 import org.eclipse.osee.ats.api.workflow.transition.TransitionResults;
@@ -37,11 +35,10 @@ import org.eclipse.osee.ats.core.workflow.state.TeamState;
 import org.eclipse.osee.ats.ide.editor.tab.workflow.section.WfeWorkflowSection;
 import org.eclipse.osee.ats.ide.internal.Activator;
 import org.eclipse.osee.ats.ide.internal.AtsApiService;
+import org.eclipse.osee.ats.ide.operation.CreatePeerReviewAction;
 import org.eclipse.osee.ats.ide.util.widgets.util.XXWorkItemData;
 import org.eclipse.osee.ats.ide.workflow.AbstractWorkflowArtifact;
 import org.eclipse.osee.ats.ide.workflow.review.AbstractReviewArtifact;
-import org.eclipse.osee.ats.ide.workflow.review.NewPeerReviewDialog;
-import org.eclipse.osee.ats.ide.workflow.review.NewPeerToPeerReviewJob;
 import org.eclipse.osee.ats.ide.workflow.review.ReviewManager;
 import org.eclipse.osee.ats.ide.workflow.teamwf.TeamWorkFlowArtifact;
 import org.eclipse.osee.ats.ide.world.WorldEditor;
@@ -50,7 +47,6 @@ import org.eclipse.osee.framework.core.widget.WidgetId;
 import org.eclipse.osee.framework.core.widget.XOption;
 import org.eclipse.osee.framework.jdk.core.type.OseeCoreException;
 import org.eclipse.osee.framework.jdk.core.util.Collections;
-import org.eclipse.osee.framework.jdk.core.util.Strings;
 import org.eclipse.osee.framework.logging.OseeLevel;
 import org.eclipse.osee.framework.logging.OseeLog;
 import org.eclipse.osee.framework.skynet.core.artifact.Artifact;
@@ -143,11 +139,23 @@ public class XXReviewInfoWfeWidget extends XXLabelValueWidget {
 
    @Override
    protected void initializeSelected() {
-      setSelected("Loading...", false);
+      setSelected(isSectionBound() ? "Loading..." : "", false);
+   }
+
+   /**
+    * Built by WfeWorkflowSection with a workflow and state. A WorkDef-placed instance (OSGi no-arg constructor) has
+    * neither, so it renders the label only instead of failing in the background load.
+    */
+   private boolean isSectionBound() {
+      return teamArt != null && forState != null;
    }
 
    @Override
    public void refresh() {
+      if (!isSectionBound()) {
+         super.refresh();
+         return;
+      }
       synchronized (refreshLock) {
          if (refreshQueued) {
             refreshRequested = true;
@@ -214,7 +222,15 @@ public class XXReviewInfoWfeWidget extends XXLabelValueWidget {
          refreshRequested = false;
       }
       try {
-         if (reviewInfo != null && Widgets.isAccessible(comp) && (reviewInfo.reviews.size() != reviewCount
+         if (reviewInfo == null) {
+            // Load failed (already logged); show it instead of "Loading..." and clear the signature so the next
+            // successful refresh re-renders
+            if (Widgets.isAccessible(comp)) {
+               reviewSignature = null;
+               setSelected("Error loading reviews; see Error Log", false);
+               super.refresh();
+            }
+         } else if (Widgets.isAccessible(comp) && (reviewInfo.reviews.size() != reviewCount
             || !reviewInfo.signature.equals(reviewSignature))) {
             reviewCount = reviewInfo.reviews.size();
             reviewSignature = reviewInfo.signature;
@@ -225,7 +241,9 @@ public class XXReviewInfoWfeWidget extends XXLabelValueWidget {
             for (ReviewStateInfo stateInfo : reviewInfo.stateInfos.values()) {
                Composite stateComp = new Composite(comp, SWT.NONE);
                stateComp.setLayout(ALayout.getZeroMarginLayout(2, false));
-               Label stateLabel = new Label(stateComp, SWT.BOLD);
+               // SWT.BOLD is a font style, not a Label style; bold needs a bold font
+               Label stateLabel = new Label(stateComp, SWT.NONE);
+               stateLabel.setFont(JFaceResources.getFontRegistry().getBold(JFaceResources.DEFAULT_FONT));
                stateLabel.setText(stateInfo.name + ":");
                Label countLabel = new Label(stateComp, SWT.NONE);
                countLabel.setText(" " + stateInfo.count);
@@ -268,39 +286,9 @@ public class XXReviewInfoWfeWidget extends XXLabelValueWidget {
 
          @Override
          public void linkActivated(HyperlinkEvent event) {
-            addPeerToPeerReview();
+            new CreatePeerReviewAction(workflowSection.getEditor(), forState.getName()).run();
          }
       });
-   }
-
-   private void addPeerToPeerReview() {
-      try {
-         if (workflowSection.getEditor().isDirty()) {
-            workflowSection.getEditor().doSave(null);
-         }
-         NewPeerReviewDialog dialog = new NewPeerReviewDialog("Create New Peer Review",
-            "Enter Title and Select Review Type.",
-            AtsApiService.get().getWorkDefinitionService().getStateNames(teamArt.getWorkDefinition()), forState.getName(),
-            null);
-         dialog.setReviewTitle(AtsApiService.get().getReviewService().getDefaultReviewTitle(teamArt));
-         if (dialog.open() == Window.OK) {
-            if (!Strings.isValid(dialog.getReviewTitle())) {
-               AWorkbench.popup("ERROR", "Must enter review title");
-               return;
-            }
-            ReviewBlockType blockType =
-               Strings.isValid(dialog.getBlockingType()) ? ReviewBlockType.valueOf(dialog.getBlockingType()) : null;
-            ReviewFormalType reviewType =
-               Strings.isValid(dialog.getReviewFormalType()) ? ReviewFormalType.valueOf(dialog.getReviewFormalType()) : null;
-            NewPeerToPeerReviewJob job = new NewPeerToPeerReviewJob(teamArt, null, dialog.getReviewTitle(),
-               dialog.getSelectedState(), blockType, reviewType);
-            job.setUser(true);
-            job.setPriority(Job.LONG);
-            job.schedule();
-         }
-      } catch (Exception ex) {
-         OseeLog.log(Activator.class, OseeLevel.SEVERE_POPUP, ex);
-      }
    }
 
    private void updateBlockingReviewMessage(String blockingMessage) {
