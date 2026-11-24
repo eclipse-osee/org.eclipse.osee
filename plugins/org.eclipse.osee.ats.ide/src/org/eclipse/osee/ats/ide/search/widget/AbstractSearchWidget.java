@@ -14,6 +14,7 @@
 package org.eclipse.osee.ats.ide.search.widget;
 
 import java.util.Collection;
+import java.util.Collections;
 import org.eclipse.osee.ats.api.query.AtsSearchData;
 import org.eclipse.osee.ats.api.team.IAtsTeamDefinition;
 import org.eclipse.osee.ats.ide.search.widget.base.ParamSearchWidget;
@@ -65,7 +66,7 @@ public abstract class AbstractSearchWidget<SrchXWidget extends XWidget, ObjectTy
       if (getWidget() instanceof XXAbstractBaseXWidget) {
          return ((XXAbstractBaseXWidget<ObjectType>) getWidget()).getSelected();
       }
-      return ((XXAbstractBaseXWidget<ObjectType>) getWidget()).getSelected();
+      return Collections.emptyList();
    }
 
    public void addWidget(XWidgetBuilderAts wba, XOption... options) {

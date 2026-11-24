@@ -21,6 +21,7 @@ import org.eclipse.osee.ats.api.review.ReviewFormalType;
 import org.eclipse.osee.ats.api.team.IAtsTeamDefinition;
 import org.eclipse.osee.ats.api.workdef.model.ReviewBlockType;
 import org.eclipse.osee.ats.ide.actions.newaction.NewActionUtil;
+import org.eclipse.osee.framework.core.widget.XOption;
 import org.eclipse.osee.framework.jdk.core.type.Pair;
 import org.eclipse.osee.framework.jdk.core.util.Strings;
 import org.eclipse.osee.framework.ui.plugin.util.AWorkbench;
@@ -53,7 +54,7 @@ public class NewPeerReviewDialog extends EntryDialog implements IsEnabled {
    private final String defaultRelatedToState;
    private final Collection<IAtsActionableItem> ais;
    private CheckBoxStateFilteredTreeViewer<IAtsActionableItem> treeViewer;
-   private XXStringsWidget relatedToStateCombo;
+   private XXStringsWidget relatedToStateWidget;
 
    public NewPeerReviewDialog(String dialogTitle, String dialogMessage, Collection<String> relatedToStates, String defaultRelatedToState, Collection<IAtsActionableItem> ais) {
       super(dialogTitle, dialogMessage);
@@ -160,24 +161,26 @@ public class NewPeerReviewDialog extends EntryDialog implements IsEnabled {
    }
 
    private void createRelatedToCombo(Composite parent) {
-      relatedToStateCombo = new XXStringsWidget("Related to State");
-      relatedToStateCombo.setFillHorizontally(true);
-      relatedToStateCombo.setSelectable(relatedToStates);
-      relatedToStateCombo.createWidgets(parent, 1);
+      relatedToStateWidget = new XXStringsWidget("Related to State");
+      relatedToStateWidget.setFillHorizontally(true);
+      relatedToStateWidget.setSelectable(relatedToStates);
+      relatedToStateWidget.set(XOption.CLEAR);
+      relatedToStateWidget.createWidgets(parent, 1);
       if (Strings.isValid(defaultRelatedToState)) {
-         relatedToStateCombo.setSelected(defaultRelatedToState, false);
+         relatedToStateWidget.setSelected(defaultRelatedToState, false);
          relatedToState = defaultRelatedToState;
+         relatedToStateWidget.refresh();
       }
 
       XModifiedListener listener = new XModifiedListener() {
 
          @Override
          public void widgetModified(XWidget widget) {
-            relatedToState = relatedToStateCombo.getSelectedFirst();
+            relatedToState = relatedToStateWidget.getSelectedFirst();
             handleModified();
          }
       };
-      relatedToStateCombo.addXModifiedListener(listener);
+      relatedToStateWidget.addXModifiedListener(listener);
    }
 
    @Override
@@ -232,7 +235,7 @@ public class NewPeerReviewDialog extends EntryDialog implements IsEnabled {
    }
 
    public String getSelectedState() {
-      return relatedToStateCombo.getSelectedFirst();
+      return relatedToStateWidget.getSelectedFirst();
    }
 
    @Override
