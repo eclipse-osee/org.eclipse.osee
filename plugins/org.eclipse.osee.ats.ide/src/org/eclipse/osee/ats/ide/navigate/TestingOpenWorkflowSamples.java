@@ -32,6 +32,7 @@ import org.eclipse.osee.framework.skynet.core.artifact.search.ArtifactQuery;
 import org.eclipse.osee.framework.ui.plugin.xnavigate.XNavigateComposite.TableLoadOption;
 import org.eclipse.osee.framework.ui.plugin.xnavigate.XNavigateItemAction;
 import org.eclipse.osee.framework.ui.skynet.artifact.editor.ArtifactEditor;
+import org.eclipse.osee.framework.ui.skynet.results.ResultsEditor;
 import org.eclipse.osee.framework.ui.skynet.results.XResultDataUI;
 import org.eclipse.osee.framework.ui.swt.Displays;
 
@@ -115,6 +116,15 @@ public class TestingOpenWorkflowSamples extends XNavigateItemAction {
             rd.logf("   WFE opened: %s\n", artInfo);
          } catch (Exception ex) {
             rd.errorf("   WFE error: %s - %s\n", artInfo, ex.getMessage());
+         }
+
+         try {
+            String html =
+               AtsApiService.get().getServerEndpoints().getActionUiEndpoint().getWorkflowHtml(artifact.getIdString());
+            ResultsEditor.open("Workflow", artifact.getName(), html);
+            rd.logf("   WFE HTML opened: %s\n", artInfo);
+         } catch (Exception ex) {
+            rd.errorf("   WFE HTML error: %s - %s\n", artInfo, ex.getMessage());
          }
 
          try {
