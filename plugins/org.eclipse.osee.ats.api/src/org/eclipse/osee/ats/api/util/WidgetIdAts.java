@@ -76,6 +76,7 @@ public class WidgetIdAts extends WidgetId {
    public static final WidgetIdAts XXRelatedWfeWidget = new WidgetIdAts("XXRelatedWfeWidget");
    public static final WidgetIdAts XXRemainingHoursWfeWidget = new WidgetIdAts("XXRemainingHoursWfeWidget");
    public static final WidgetIdAts XXReviewFormalTypeWidget = new WidgetIdAts("XXReviewFormalTypeWidget");
+   public static final WidgetIdAts XXReviewInfoWfeWidget = new WidgetIdAts("XXReviewInfoWfeWidget");
    public static final WidgetIdAts XXSignByAndDateArtWidget = new WidgetIdAts("XXSignByAndDateArtWidget");
    public static final WidgetIdAts XXStateNameWidget = new WidgetIdAts("XXStateNameWidget");
    public static final WidgetIdAts XXStateTypeWidget = new WidgetIdAts("XXStateTypeWidget");
