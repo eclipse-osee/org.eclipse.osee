@@ -11,6 +11,7 @@
 #     Boeing - initial API and implementation
 # 
 load("@rules_osee//ple:apply_applicability.bzl", "apply_applicability")
+load("@aspect_bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("@aspect_bazel_lib//lib:diff_test.bzl", "diff_test")
 
 apply_applicability(
@@ -85,28 +86,38 @@ cc_test(
     deps=[":test_nested"],
 )
 
-diff_test(
-    name = "flat_srcs_diff_test",
-    file1 = ":processed_srcs",
-    file2 = "//rules_osee_examples/c_compile_test/__snapshot__:hello_world.c",
+_PKG_ROOTS = [package_name()] if package_name() else []
+
+copy_to_directory(
+    name = "processed_flat_dir",
+    srcs = [
+        ":processed_srcs",
+        ":processed_hdrs",
+        ":processed_subhdrs",
+    ],
+    root_paths = _PKG_ROOTS,
+)
+
+copy_to_directory(
+    name = "processed_nested_dir",
+    srcs = [
+        ":processed_srcs",
+        ":processed_hdrs",
+        "//rules_osee_examples/c_compile_test/level1/level2:processed_subhdrs",
+    ],
+    root_paths = _PKG_ROOTS,
 )
 
 diff_test(
-    name = "hdrs_diff_test",
-    file1 = ":processed_hdrs",
-    file2 = "//rules_osee_examples/c_compile_test/__snapshot__:test.h",
+    name = "flat_tree_test",
+    file1 = ":processed_flat_dir",
+    file2 = "//rules_osee_examples/c_compile_test/__snapshot__:flat_dir",
 )
 
 diff_test(
-    name = "flat_subhdrs_diff_test",
-    file1 = ":processed_subhdrs",
-    file2 = "//rules_osee_examples/c_compile_test/__snapshot__:level3_level4_test2.h",
-)
-
-diff_test(
-    name = "nested_subhdrs_diff_test",
-    file1 = "//rules_osee_examples/c_compile_test/level1/level2:processed_subhdrs",
-    file2 = "//rules_osee_examples/c_compile_test/__snapshot__:level1_level2_test2.h",
+    name = "nested_tree_test",
+    file1 = ":processed_nested_dir",
+    file2 = "//rules_osee_examples/c_compile_test/__snapshot__:nested_dir",
 )
 
 exports_files(["PRODUCT_A.json"])
