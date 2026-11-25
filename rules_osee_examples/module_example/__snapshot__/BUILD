@@ -9,5 +9,12 @@
 #
 # Contributors:
 #     Boeing - initial API and implementation
-# 
-exports_files(["example_zipped_markdown_files_snapshot.zip"])
+#
+load("@aspect_bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
+
+copy_to_directory(
+    name = "expected_markdown_dir",
+    srcs = glob(["expected/**"]),
+    root_paths = [package_name() + "/expected"],
+    visibility = ["//visibility:public"],
+)
