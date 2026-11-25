@@ -13,17 +13,14 @@
 package org.eclipse.osee.ats.ide.search;
 
 import java.util.Collection;
-import org.eclipse.jface.viewers.ILabelProvider;
-import org.eclipse.jface.viewers.ILabelProviderListener;
 import org.eclipse.osee.ats.api.util.AttrValueType;
 import org.eclipse.osee.framework.core.data.AttributeTypeToken;
-import org.eclipse.osee.framework.jdk.core.util.Strings;
+import org.eclipse.osee.framework.ui.skynet.artifact.editor.tab.art.AttributeTypeLabelProvider;
 import org.eclipse.osee.framework.ui.skynet.widgets.dialog.FilteredListDialog;
 import org.eclipse.osee.framework.ui.swt.Widgets;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
-import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Button;
@@ -103,44 +100,6 @@ public class AttributeTypeFilteredDialog extends FilteredListDialog<AttributeTyp
       });
 
       return control;
-   }
-
-   public static class AttributeTypeLabelProvider implements ILabelProvider {
-
-      @Override
-      public String getText(Object arg0) {
-         AttributeTypeToken type = (AttributeTypeToken) arg0;
-         if (Strings.isValid(type.getDescription())) {
-            return String.format("%s - %s", type.getName(), type.getDescription());
-         }
-         return type.getName();
-      }
-
-      @Override
-      public void addListener(ILabelProviderListener arg0) {
-         // do nothing
-      }
-
-      @Override
-      public void dispose() {
-         // do nothing
-      }
-
-      @Override
-      public boolean isLabelProperty(Object arg0, String arg1) {
-         return false;
-      }
-
-      @Override
-      public void removeListener(ILabelProviderListener arg0) {
-         // do nothing
-      }
-
-      @Override
-      public Image getImage(Object element) {
-         return null;
-      }
-
    }
 
    public void updateButtons() {

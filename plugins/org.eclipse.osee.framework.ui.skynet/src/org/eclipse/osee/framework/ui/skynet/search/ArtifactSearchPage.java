@@ -47,6 +47,7 @@ import org.eclipse.osee.framework.ui.plugin.util.ArrayTreeContentProvider;
 import org.eclipse.osee.framework.ui.plugin.util.HelpUtil;
 import org.eclipse.osee.framework.ui.plugin.util.StringLabelProvider;
 import org.eclipse.osee.framework.ui.skynet.ToStringViewerSorter;
+import org.eclipse.osee.framework.ui.skynet.artifact.editor.tab.art.AttributeTypeLabelProvider;
 import org.eclipse.osee.framework.ui.skynet.change.ChangeUiUtil;
 import org.eclipse.osee.framework.ui.skynet.internal.Activator;
 import org.eclipse.osee.framework.ui.skynet.internal.ServiceUtil;
@@ -278,8 +279,8 @@ public class ArtifactSearchPage extends DialogPage implements ISearchPage, IRepl
          SWT.SINGLE | SWT.H_SCROLL | SWT.V_SCROLL | SWT.BORDER, new ToStringContainsPatternFilter(), true);
       attributeValueList.getViewer().getTree().setLayoutData(gd);
       attributeValueList.getViewer().setContentProvider(new ArrayTreeContentProvider());
-      attributeValueList.getViewer().setLabelProvider(new StringLabelProvider());
-      attributeValueList.getViewer().setSorter(new ToStringViewerSorter());
+      attributeValueList.getViewer().setLabelProvider(new AttributeTypeLabelProvider(false));
+      attributeValueList.getViewer().setComparator(new AttributeTypeLabelProvider.Comparator());
 
       Label valueLabel = new Label(attributeTypeControls, SWT.HORIZONTAL);
       valueLabel.setText("Attribute Value:");
@@ -323,8 +324,8 @@ public class ArtifactSearchPage extends DialogPage implements ISearchPage, IRepl
       gd.heightHint = 125;
       attributeTypeList.getViewer().getTree().setLayoutData(gd);
       attributeTypeList.getViewer().setContentProvider(new ArrayTreeContentProvider());
-      attributeTypeList.getViewer().setLabelProvider(new StringLabelProvider());
-      attributeTypeList.getViewer().setSorter(new ToStringViewerSorter());
+      attributeTypeList.getViewer().setLabelProvider(new AttributeTypeLabelProvider(false));
+      attributeTypeList.getViewer().setComparator(new AttributeTypeLabelProvider.Comparator());
       List<AttributeTypeToken> list = new ArrayList<>(AttributeTypeManager.getValidAttributeTypes(getSelectedBranch()));
       attributeTypeList.getViewer().setInput(list);
       try {
@@ -530,7 +531,7 @@ public class ArtifactSearchPage extends DialogPage implements ISearchPage, IRepl
             if (page instanceof AbstractArtifactSearchViewPage) {
                AbstractArtifactSearchViewPage artifactPage = (AbstractArtifactSearchViewPage) page;
                List<Artifact> artifacts = artifactPage.getInput().getArtifactResults();
-               new AttributeFindReplaceDialog(page.getSite().getShell(), artifacts).open();
+               new AttributeFindReplaceDialog(artifacts).open();
             }
          }
       });
