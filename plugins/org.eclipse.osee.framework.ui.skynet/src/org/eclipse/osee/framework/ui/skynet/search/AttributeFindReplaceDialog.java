@@ -13,226 +13,180 @@
 
 package org.eclipse.osee.framework.ui.skynet.search;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.core.runtime.IStatus;
 import org.eclipse.core.runtime.Status;
 import org.eclipse.core.runtime.jobs.Job;
-import org.eclipse.jface.dialogs.Dialog;
 import org.eclipse.jface.dialogs.IDialogConstants;
-import org.eclipse.jface.viewers.ArrayContentProvider;
-import org.eclipse.jface.viewers.ComboViewer;
-import org.eclipse.jface.viewers.ILabelProvider;
-import org.eclipse.jface.viewers.ILabelProviderListener;
-import org.eclipse.jface.viewers.IStructuredSelection;
-import org.eclipse.jface.viewers.Viewer;
-import org.eclipse.jface.viewers.ViewerSorter;
-import org.eclipse.osee.framework.core.data.AttributeTypeId;
 import org.eclipse.osee.framework.core.data.AttributeTypeToken;
-import org.eclipse.osee.framework.core.data.BranchId;
-import org.eclipse.osee.framework.jdk.core.type.OseeCoreException;
+import org.eclipse.osee.framework.core.util.Result;
 import org.eclipse.osee.framework.logging.OseeLog;
 import org.eclipse.osee.framework.plugin.core.util.Jobs;
 import org.eclipse.osee.framework.skynet.core.artifact.Artifact;
 import org.eclipse.osee.framework.skynet.core.artifact.Attribute;
 import org.eclipse.osee.framework.skynet.core.attribute.AttributeTypeManager;
 import org.eclipse.osee.framework.skynet.core.transaction.TransactionManager;
+import org.eclipse.osee.framework.ui.skynet.artifact.editor.tab.art.AttributeTypeLabelProvider;
 import org.eclipse.osee.framework.ui.skynet.internal.Activator;
+import org.eclipse.osee.framework.ui.skynet.widgets.dialog.FilteredCheckboxAttributeTypeDialog;
 import org.eclipse.swt.SWT;
-import org.eclipse.swt.events.ModifyEvent;
-import org.eclipse.swt.events.ModifyListener;
-import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Label;
-import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.Text;
 
 /**
- * Dialog for performing find/replace of attribute values on a set of <code>Artifact</code>'s.
+ * Dialog for performing find/replace of attribute values on a set of <code>Artifact</code>'s. The attribute types to
+ * modify are chosen from a filterable checkbox list of the types valid on the artifacts' branch.
  *
- * @see org.eclipse.osee.framework.skynet.core.artifact.Artifact
- * @see org.eclipse.osee.framework.skynet.core.artifact.Attribute
  * @author Robert A. Fisher
  */
-@SuppressWarnings("deprecation")
-public class AttributeFindReplaceDialog extends Dialog {
-   private ComboViewer cmbAttributeDescriptors;
-   private Text txtFindRegEx;
-   private Text txtReplaceStr;
-   private BranchId branch;
+public class AttributeFindReplaceDialog extends FilteredCheckboxAttributeTypeDialog {
+
+   private static final String TITLE = "Find/Replace Attribute Value";
 
    private final List<Artifact> artifacts;
+   private Text txtFindRegEx;
+   private Text txtReplaceStr;
 
-   public AttributeFindReplaceDialog(Shell parentShell, List<Artifact> artifacts) {
-      super(parentShell);
+   public AttributeFindReplaceDialog(List<Artifact> artifacts) {
+      super(TITLE, "Select the attribute type(s) to perform the find/replace against.", getAttributeTypes(artifacts),
+         new AttributeTypeLabelProvider(false), new AttributeTypeLabelProvider.Comparator());
+      this.artifacts = artifacts == null ? Collections.emptyList() : artifacts;
+   }
 
-      this.artifacts = artifacts;
-      if (artifacts != null && !artifacts.isEmpty()) {
-         this.branch = artifacts.get(0).getBranch();
+   private static Collection<AttributeTypeToken> getAttributeTypes(List<Artifact> artifacts) {
+      if (artifacts == null || artifacts.isEmpty()) {
+         return Collections.emptyList();
       }
-      setShellStyle(SWT.DIALOG_TRIM | SWT.APPLICATION_MODAL | getDefaultOrientation() | SWT.RESIZE);
-   }
-
-   @Override
-   protected Control createDialogArea(Composite parent) {
-      getShell().setText("Find/Replace Attribute Value");
-
-      Composite mainComposite = new Composite(parent, SWT.NONE);
-      mainComposite.setFont(parent.getFont());
-      mainComposite.setLayoutData(new GridData(SWT.FILL, SWT.FILL, true, true));
-      mainComposite.setLayout(new GridLayout(1, false));
-
-      addDialogControls(mainComposite);
-      addListeners();
-      setInputs();
-
-      return mainComposite;
-   }
-
-   @Override
-   protected void createButtonsForButtonBar(Composite parent) {
-      super.createButtonsForButtonBar(parent);
-      checkEnabled();
-   }
-
-   private void setInputs() {
       try {
-         Collection<AttributeTypeToken> attributeTypes = AttributeTypeManager.getValidAttributeTypes(branch);
-         cmbAttributeDescriptors.setInput(attributeTypes.toArray(new AttributeTypeToken[attributeTypes.size()]));
-         cmbAttributeDescriptors.getCombo().select(0);
-      } catch (OseeCoreException ex) {
-         cmbAttributeDescriptors.setInput(new Object[] {ex});
+         return AttributeTypeManager.getValidAttributeTypes(artifacts.get(0).getBranch());
+      } catch (Exception ex) {
          OseeLog.log(Activator.class, Level.SEVERE, ex);
+         return Collections.emptyList();
       }
    }
 
-   private void addListeners() {
-      txtFindRegEx.addModifyListener(new ModifyListener() {
-         @Override
-         public void modifyText(ModifyEvent e) {
-            checkEnabled();
-         }
-      });
+   //////////////////////////////////////////
+   // UI Construction
+   //////////////////////////////////////////
+
+   @Override
+   protected void createPostCustomArea(Composite parent) {
+      Composite comp = new Composite(parent, SWT.NONE);
+      comp.setLayout(new GridLayout(2, false));
+      comp.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+
+      txtFindRegEx = createText(comp, "Find (regex):",
+         "The regular expression to perform matching with against the attribute value");
+      txtReplaceStr = createText(comp, "Replace With:",
+         "The value to put in place of the value matched by the Find regular expression");
+
+      txtFindRegEx.addModifyListener(e -> updateStatusLabel());
+      // Base dialog only re-validates on selection change; checking a type must also update OK
+      addCheckStateListener(e -> updateStatusLabel());
    }
 
-   private void addDialogControls(Composite mainComposite) {
-      Label label;
-      label = new Label(mainComposite, SWT.LEFT);
-      label.setText("Attribute Type");
-      label.setToolTipText("The attribute to perform the find/replace logic against");
-
-      cmbAttributeDescriptors = new ComboViewer(mainComposite, SWT.DROP_DOWN | SWT.READ_ONLY);
-      cmbAttributeDescriptors.setContentProvider(new ArrayContentProvider());
-      cmbAttributeDescriptors.setLabelProvider(new ArtifactTypeLabelProvider());
-      cmbAttributeDescriptors.setSorter(new ViewerSorter() {
-         @Override
-         public int compare(Viewer viewer, Object e1, Object e2) {
-            return getComparator().compare(((AttributeTypeToken) e1).getName(), ((AttributeTypeToken) e2).getName());
-         }
-      });
-
-      label = new Label(mainComposite, SWT.LEFT);
-      label.setText("Find (regex):");
-      label.setToolTipText("The regular expression to perform matching with against the attribute value");
-      txtFindRegEx = new Text(mainComposite, SWT.BORDER);
-
-      label = new Label(mainComposite, SWT.LEFT);
-      label.setText("Replace With:");
-      label.setToolTipText("The value to put in place of the value matched by the Find regular expression");
-      txtReplaceStr = new Text(mainComposite, SWT.BORDER);
-
-   }
-
-   private void checkEnabled() {
-      boolean enable = txtFindRegEx.getText().length() > 0 && !artifacts.isEmpty();
-      getButton(IDialogConstants.OK_ID).setEnabled(enable);
+   private Text createText(Composite parent, String labelText, String toolTip) {
+      Label label = new Label(parent, SWT.LEFT);
+      label.setText(labelText);
+      label.setToolTipText(toolTip);
+      Text text = new Text(parent, SWT.BORDER);
+      text.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+      text.setToolTipText(toolTip);
+      return text;
    }
 
    @Override
-   protected void okPressed() {
-      final Pattern pattern = Pattern.compile(txtFindRegEx.getText());
-      final String replaceText = txtReplaceStr.getText();
-      final AttributeTypeId attributeType =
-         (AttributeTypeId) ((IStructuredSelection) cmbAttributeDescriptors.getSelection()).getFirstElement();
+   protected Control createButtonBar(Composite parent) {
+      Control control = super.createButtonBar(parent);
+      // Base disables OK on creation; evaluate the real state now that the button exists
+      updateStatusLabel();
+      return control;
+   }
 
-      Job job = new Job("Find/Replace") {
+   //////////////////////////////////////////
+   // Validation
+   //////////////////////////////////////////
+
+   @Override
+   protected Result isComplete() {
+      if (artifacts.isEmpty()) {
+         return new Result("No artifacts to modify.");
+      }
+      if (getChecked().isEmpty()) {
+         return new Result("Select at least one attribute type.");
+      }
+      if (txtFindRegEx == null || txtFindRegEx.getText().isEmpty()) {
+         return new Result("Enter a Find regular expression.");
+      }
+      try {
+         Pattern.compile(txtFindRegEx.getText());
+      } catch (PatternSyntaxException ex) {
+         return new Result("Invalid Find regular expression: " + ex.getDescription());
+      }
+      return Result.TrueResult;
+   }
+
+   //////////////////////////////////////////
+   // Storage
+   //////////////////////////////////////////
+
+   /**
+    * MessageDialog closes on any button without calling okPressed, so the find/replace is started here. Values are
+    * captured before super closes the dialog and disposes the widgets.
+    */
+   @Override
+   protected void buttonPressed(int buttonId) {
+      if (buttonId == IDialogConstants.OK_ID && isComplete().isTrue()) {
+         startFindReplace(Pattern.compile(txtFindRegEx.getText()), txtReplaceStr.getText(),
+            new ArrayList<>(getChecked()));
+      }
+      super.buttonPressed(buttonId);
+   }
+
+   private void startFindReplace(Pattern pattern, String replaceText, Collection<AttributeTypeToken> attributeTypes) {
+      Job job = new Job(TITLE) {
 
          @Override
-         protected IStatus run(final IProgressMonitor monitor) {
-            IStatus toReturn = Status.CANCEL_STATUS;
+         protected IStatus run(IProgressMonitor monitor) {
             try {
-               monitor.beginTask("Find/Replace " + attributeType + " Attribute Value", artifacts.size());
-
+               monitor.beginTask("Find/Replace " + attributeTypes + " Attribute Value", artifacts.size());
                for (Artifact artifact : artifacts) {
+                  if (monitor.isCanceled()) {
+                     return Status.CANCEL_STATUS;
+                  }
                   monitor.subTask("Modifying " + artifact.getName());
-                  for (Attribute<?> attribute : artifact.getAttributes(attributeType)) {
-                     Matcher matcher = pattern.matcher(attribute.toString());
-                     attribute.setFromString(matcher.replaceAll(replaceText));
+                  for (AttributeTypeToken attributeType : attributeTypes) {
+                     for (Attribute<?> attribute : artifact.getAttributes(attributeType)) {
+                        Matcher matcher = pattern.matcher(attribute.toString());
+                        // Only write attributes that match so unmatched ones aren't dirtied and persisted
+                        if (matcher.find()) {
+                           attribute.setFromString(matcher.replaceAll(replaceText));
+                        }
+                     }
                   }
                   monitor.worked(1);
-                  if (monitor.isCanceled()) {
-                     throw new IllegalStateException("USER_PURPLE CANCELLED");
-                  }
                }
                TransactionManager.persistInTransaction("Attribute find replace dialog", artifacts);
-               toReturn = Status.OK_STATUS;
+               return Status.OK_STATUS;
             } catch (Exception ex) {
-               if (ex.getMessage().equals("USER_PURPLE CANCELLED")) {
-                  toReturn = Status.CANCEL_STATUS;
-               } else {
-                  toReturn = new Status(IStatus.ERROR, Activator.PLUGIN_ID, IStatus.OK, ex.getMessage(), ex);
-               }
+               return new Status(IStatus.ERROR, Activator.PLUGIN_ID, IStatus.OK, ex.getMessage(), ex);
             } finally {
                monitor.done();
             }
-
-            return toReturn;
          }
       };
       Jobs.startJob(job);
-      super.okPressed();
-   }
-   private static class ArtifactTypeLabelProvider implements ILabelProvider {
-
-      @Override
-      public Image getImage(Object element) {
-         return null;
-      }
-
-      @Override
-      public String getText(Object element) {
-         if (element instanceof AttributeTypeToken) {
-            return ((AttributeTypeToken) element).getName();
-         } else {
-            return element.toString();
-         }
-      }
-
-      @Override
-      public void addListener(ILabelProviderListener listener) {
-         // do nothing
-      }
-
-      @Override
-      public void dispose() {
-         // do nothing
-      }
-
-      @Override
-      public boolean isLabelProperty(Object element, String property) {
-         return true;
-      }
-
-      @Override
-      public void removeListener(ILabelProviderListener listener) {
-         // do nothing
-      }
    }
 }

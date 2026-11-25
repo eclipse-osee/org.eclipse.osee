@@ -32,6 +32,7 @@ import org.eclipse.osee.framework.ui.skynet.widgets.xx.util.FilteredCheckboxTree
 import org.eclipse.osee.framework.ui.swt.ALayout;
 import org.eclipse.osee.framework.ui.swt.Displays;
 import org.eclipse.osee.framework.ui.swt.ToStringContainsPatternFilter;
+import org.eclipse.osee.framework.ui.swt.Widgets;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.events.SelectionAdapter;
 import org.eclipse.swt.events.SelectionEvent;
@@ -226,7 +227,6 @@ public class FilteredCheckboxTreeDialog<T> extends MessageDialog {
          TreeItem item = treeViewer.getViewer().getTree().getItem(0);
          StructuredSelection newSelection = new StructuredSelection(Arrays.asList(item));
          treeViewer.getViewer().setSelection(newSelection);
-         treeViewer.getViewer().getTree().setFocus();
       }
 
       return parent;
@@ -267,6 +267,12 @@ public class FilteredCheckboxTreeDialog<T> extends MessageDialog {
             }
          });
       }
+      // Deferred so the filter field keeps focus after the dialog finishes opening
+      getShell().getDisplay().asyncExec(() -> {
+         if (treeViewer != null && Widgets.isAccessible(treeViewer.getFilterControl())) {
+            treeViewer.getFilterControl().setFocus();
+         }
+      });
 
       return c;
    }
