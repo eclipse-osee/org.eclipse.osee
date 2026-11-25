@@ -31,7 +31,7 @@ public class AtsUtil {
    public static final String USER_CREATION_DISABLED = "UserCreationDisabled2";
    public static final String MEETING_ATTENDEE_AS_USER_ID = "MeetingAttendeeAsUserId";
    public static final String ATS_CONFIG_ACTION_URL_KEY = "ActionUrl_26_0";
-   public static final String ATS_DEFAULT_ACTION_URL = "/ats/ui/action/ID";
+   public static final String ATS_DEFAULT_ACTION_URL = "/ats/ui/action/ID/workflow";
    public static final String SINGLE_SERVER_DEPLOYMENT = "single_server_deployment";
    public static final String WORK_PKG_STATIC_ID = "Work Package Enum Art";
    public static final String WEB_BASEPATH_KEY = "WebBasepath";
