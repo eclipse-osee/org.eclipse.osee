@@ -13,7 +13,7 @@
 
 load("@rules_osee//ple/private:toolchains_repo.bzl", "PLATFORMS", "toolchains_repo")
 load("@rules_osee//ple/private:exists.bzl", "assert_ple_exists_for_host", "ple_exists_for_os")
-load("@rules_osee//ple/private:ple_versions.bzl", "PLE_VERSIONS", "PLE_CAPABILITY_SETS")
+load("@rules_osee//ple/private:ple_versions.bzl", "PLE_CAPABILITY_SETS", "PLE_PLATFORM_SPECS", "PLE_VERSIONS", "normalize_ple_version")
 
 DEFAULT_PLE_REPOSITORY = "ple"
 DEFAULT_PLE_VERSION = "1.1.15"
@@ -44,38 +44,67 @@ _ATTRS = {
     "ple_version": attr.string(
         default = DEFAULT_PLE_VERSION,
     ),
+    "sha256": attr.string(
+        default = "",
+    ),
     "platform": attr.string(
         doc = "Internal use only. Which platform to install as a toolchain. If unset, we assume the repository is named ple_[platform]",
         values = BUILT_IN_PLE_PLATFORMS,
     ),
 }
 
+def _resolve_release_spec(repository_ctx, platform, normalized_version):
+    version_platform = "%s-%s" % (normalized_version, platform)
+    if version_platform in repository_ctx.attr.ple_repositories:
+        target, version, ext, strip_prefix, repo_sha256 = repository_ctx.attr.ple_repositories[version_platform]
+    elif version_platform in PLE_VERSIONS:
+        target, version, ext, strip_prefix, repo_sha256 = PLE_VERSIONS[version_platform]
+    elif platform in PLE_PLATFORM_SPECS:
+        target, ext, strip_prefix = PLE_PLATFORM_SPECS[platform]
+        version = normalized_version
+        repo_sha256 = ""
+    else:
+        fail("Unknown PLE version-platform %s" % version_platform)
+
+    sha256 = repository_ctx.attr.sha256 or repo_sha256
+    return target, version, ext, strip_prefix, sha256
+
 def _download_ple(repository_ctx):
     platform = repository_ctx.attr.platform or repository_ctx.name.split("_", 1)[1]
-    ple_version = repository_ctx.attr.ple_version
-    ple_repositories_map = repository_ctx.attr.ple_repositories
-    if not ple_repositories_map:
-        ple_repositories_map = PLE_VERSIONS
-    if not ple_exists_for_os(ple_version, platform, ple_repositories_map):
+    normalized_version = normalize_ple_version(repository_ctx.attr.ple_version)
+    if not ple_exists_for_os(normalized_version, platform, repository_ctx.attr.ple_repositories):
         return
-    version_platform = "%s-%s" % (ple_version, platform)
-    if version_platform not in ple_repositories_map:
-        fail("Unknown PLE version-platform %s" % version_platform)
-    target, version, ext, strip_prefix, sha256 = ple_repositories_map[version_platform]
 
-    urls = [url.format(target = target, version = version, ext = ext) for url in repository_ctx.attr.ple_urls]
-    repository_ctx.download_and_extract(
-        url = urls,
-        output = PLE_EXTRACT_DIR,
-        sha256 = sha256,
-        stripPrefix = strip_prefix,
+    target, version, ext, strip_prefix, sha256 = _resolve_release_spec(
+        repository_ctx,
+        platform,
+        normalized_version,
     )
+    urls = [
+        url.format(
+            tag = "ple-v" + version,
+            version = version,
+            target = target,
+            ext = ext,
+        )
+        for url in repository_ctx.attr.ple_urls
+    ]
+    download_kwargs = {
+        "url": urls,
+        "output": PLE_EXTRACT_DIR,
+        "stripPrefix": strip_prefix,
+    }
+    if sha256:
+        download_kwargs["sha256"] = sha256
+    repository_ctx.download_and_extract(**download_kwargs)
 
 def _setup_ple(repository_ctx):
-    ple_version = repository_ctx.attr.ple_version
+    ple_version = normalize_ple_version(repository_ctx.attr.ple_version)
     platform = repository_ctx.attr.platform or repository_ctx.name.split("_", 1)[1]
     is_windows = platform.startswith("windows")
     ple_bin = "bin/ple.exe" if is_windows else "bin/ple"
+    if not repository_ctx.path(ple_bin).exists:
+        fail("Expected PLE binary at '%s' after extracting version %s for %s." % (ple_bin, ple_version, platform))
     ple_entry = "bin/ple.cmd" if is_windows else "bin/ple.sh"
     relative_ple_bin = _strip_bin(ple_bin)
     version_platform = "%s-%s" % (ple_version, platform)
@@ -125,12 +154,15 @@ ple_toolchain(
 
     repository_ctx.file("BUILD.bazel", content = build_content)
 
-def ple_register_toolchains(name = DEFAULT_PLE_REPOSITORY, register = True, **kwargs):
+def ple_register_toolchains(name = DEFAULT_PLE_REPOSITORY, register = True, sha256s = None, **kwargs):
     for platform in BUILT_IN_PLE_PLATFORMS:
+        repo_kwargs = dict(kwargs)
+        if sha256s and platform in sha256s:
+            repo_kwargs["sha256"] = sha256s[platform]
         ple_repositories(
             name = name + "_" + platform,
             platform = platform,
-            **kwargs
+            **repo_kwargs
         )
         if register:
             native.register_toolchains(

@@ -241,7 +241,7 @@
     },
     "@@rules_osee+//ple:extensions.bzl%ple": {
       "general": {
-        "bzlTransitiveDigest": "ew22g5R9bejIIu56lemHODIGzknzBZO/Vh9zsKN4vT4=",
+        "bzlTransitiveDigest": "hnvDxFOGiG8ufN3x5xSJvNCT7NRDrGfFRL73EljumlI=",
         "usagesDigest": "nBZcP6RniKcFi8n/JDRcARqthCDsZmHu29H0PgMILb0=",
         "recordedFileInputs": {},
         "recordedDirentsInputs": {},

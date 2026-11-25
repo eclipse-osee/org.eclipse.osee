@@ -12,16 +12,15 @@
 #
 
 load("@aspect_bazel_lib//lib:repo_utils.bzl", "repo_utils")
-load(":ple_versions.bzl", "PLE_VERSIONS")
+load(":ple_versions.bzl", "PLE_PLATFORM_SPECS", "PLE_VERSIONS", "normalize_ple_version")
 
 def ple_exists_for_os(ple_version, os_name, ple_repositories):
-    if not ple_repositories:
-        ple_repositories = PLE_VERSIONS
-
-    return "-".join([ple_version, os_name]) in ple_repositories.keys()
+    normalized = normalize_ple_version(ple_version)
+    repositories = ple_repositories or PLE_VERSIONS
+    return os_name in PLE_PLATFORM_SPECS or ("%s-%s" % (normalized, os_name)) in repositories
 
 def assert_ple_exists_for_host(rctx):
-    ple_version = rctx.attr.ple_version
+    ple_version = normalize_ple_version(rctx.attr.ple_version)
     ple_repositories = rctx.attr.ple_repositories
     platform = rctx.attr.platform or repo_utils.platform(rctx)
 
