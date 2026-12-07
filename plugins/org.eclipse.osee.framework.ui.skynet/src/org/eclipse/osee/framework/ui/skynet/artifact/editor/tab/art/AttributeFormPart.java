@@ -16,6 +16,7 @@ package org.eclipse.osee.framework.ui.skynet.artifact.editor.tab.art;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +28,8 @@ import org.eclipse.osee.framework.core.data.DisplayHint;
 import org.eclipse.osee.framework.core.data.Multiplicity;
 import org.eclipse.osee.framework.core.enums.CoreArtifactTypes;
 import org.eclipse.osee.framework.core.enums.CoreAttributeTypes;
+import org.eclipse.osee.framework.core.enums.PermissionEnum;
+import org.eclipse.osee.framework.core.util.CoreImage;
 import org.eclipse.osee.framework.core.widget.XOption;
 import org.eclipse.osee.framework.core.widget.XWidgetData;
 import org.eclipse.osee.framework.jdk.core.result.XResultData;
@@ -39,6 +42,7 @@ import org.eclipse.osee.framework.skynet.core.artifact.Artifact;
 import org.eclipse.osee.framework.ui.skynet.artifact.editor.ArtifactEditor;
 import org.eclipse.osee.framework.ui.skynet.artifact.editor.util.AttributeTypeUtil;
 import org.eclipse.osee.framework.ui.skynet.internal.Activator;
+import org.eclipse.osee.framework.ui.skynet.internal.ServiceUtil;
 import org.eclipse.osee.framework.ui.skynet.results.XResultDataUI;
 import org.eclipse.osee.framework.ui.skynet.widgets.XWidget;
 import org.eclipse.osee.framework.ui.skynet.widgets.util.AttributeXWidgetProviderIde;
@@ -284,9 +288,24 @@ public class AttributeFormPart extends AbstractFormPart implements XWidgetSwtRen
    // Widget Creation
    //////////////////////////////////////////
 
+   /**
+    * Same write check the access decorator uses. Errors are treated as no access, matching the decorator.
+    */
+   private static boolean hasWriteAccess(Artifact artifact, AttributeTypeToken attributeType) {
+      try {
+         return ServiceUtil.accessControlService().hasAttributeTypePermission(Collections.singleton(artifact),
+            attributeType, PermissionEnum.WRITE, new XResultData()).isSuccess();
+      } catch (OseeCoreException ex) {
+         OseeLog.log(Activator.class, Level.SEVERE, ex);
+         return false;
+      }
+   }
+
    private Composite createWidget(Composite parent, Artifact artifact, AttributeTypeToken attributeType,
-      boolean isEditable) {
+      boolean artifactEditable) {
       FormToolkit toolkit = getManagedForm().getToolkit();
+      // Decided before the widget is built so a locked attribute gets a plain label and the lock icon
+      boolean isEditable = artifactEditable && hasWriteAccess(artifact, attributeType);
 
       // Row composite: widget on left, delete icon on right
       Composite rowComp = toolkit.createComposite(parent, SWT.NONE);
@@ -308,6 +327,10 @@ public class AttributeFormPart extends AbstractFormPart implements XWidgetSwtRen
       try {
          XWidgetData widData =
             AttributeXWidgetProviderIde.get().getDefaultXWidgetData(artifact.getArtifactType(), attributeType);
+         if (!isEditable) {
+            // Shown in the widget's icon spot left of the label; the access decorator still supplies the tooltip
+            widData.setOseeImage(CoreImage.LOCKED_READ_ONLY);
+         }
          XWidgetPage page = new XWidgetPage(Arrays.asList(widData), this);
          page.createIfMissing();
          page.createBody(getManagedForm(), widgetComp, artifact, widgetModifiedListener, isEditable);
