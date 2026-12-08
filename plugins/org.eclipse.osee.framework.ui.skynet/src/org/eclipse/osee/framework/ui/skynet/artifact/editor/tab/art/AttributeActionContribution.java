@@ -111,7 +111,7 @@ public class AttributeActionContribution implements IActionContributor {
    private boolean promptAndAdd(Artifact artifact, AttributeTypeToken attributeType) {
       if (attributeType.isString()) {
          EntryDialog dialog = new EntryDialog("Add " + attributeType.getUnqualifiedName(), "Enter value:");
-         dialog.setFillVertically(true);
+         dialog.setFillVertically(attributeType.isMultiLine());
          if (dialog.open() == Window.OK) {
             String value = dialog.getEntry();
             if (Strings.isValid(value)) {
