@@ -66,11 +66,13 @@ public class XViewerAtsAttrTokenXColumn extends XViewerAtsColumn implements IXVi
       super(attributeType.getName(), attributeType.getUnqualifiedName(), width, align, show, sortDataType,
          multiColumnEditable, description);
       this.attributeType = attributeType;
+      setAttributeTypeToolTip();
    }
 
    public XViewerAtsAttrTokenXColumn(AttributeTypeToken attributeType, String id, String name, int width, XViewerAlign align, boolean show, SortDataType sortDataType, boolean multiColumnEditable, String description) {
       super(id, name, width, align, show, sortDataType, multiColumnEditable, description);
       this.attributeType = attributeType;
+      setAttributeTypeToolTip();
    }
 
    public XViewerAtsAttrTokenXColumn(AtsCoreAttrTokColumnToken columnToken) {
@@ -81,10 +83,20 @@ public class XViewerAtsAttrTokenXColumn extends XViewerAtsColumn implements IXVi
       this.columnToken = columnToken;
       setInheritParent(columnToken.isInheritParent());
       setActionRollup(columnToken.isActionRollup());
+      setAttributeTypeToolTip();
    }
 
    public XViewerAtsAttrTokenXColumn(AttributeTypeToken attrType) {
       this(new AtsCoreAttrTokColumnToken(attrType));
+   }
+
+   /**
+    * Header tooltip shows the full attribute type name (namespace + name), even when the column id differs.
+    */
+   private void setAttributeTypeToolTip() {
+      if (attributeType != null && attributeType.isValid()) {
+         setToolTip(attributeType.getName());
+      }
    }
 
    @Override
