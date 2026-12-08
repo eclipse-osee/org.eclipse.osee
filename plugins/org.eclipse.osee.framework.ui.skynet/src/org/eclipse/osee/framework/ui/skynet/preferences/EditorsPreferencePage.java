@@ -26,6 +26,7 @@ import org.eclipse.osee.framework.jdk.core.util.Strings;
 import org.eclipse.osee.framework.logging.OseeLevel;
 import org.eclipse.osee.framework.logging.OseeLog;
 import org.eclipse.osee.framework.skynet.core.OseeApiService;
+import org.eclipse.osee.framework.ui.plugin.util.AWorkbench;
 import org.eclipse.osee.framework.ui.skynet.internal.Activator;
 import org.eclipse.osee.framework.ui.skynet.internal.ServiceUtil;
 import org.eclipse.osee.framework.ui.skynet.render.RendererManager;
@@ -56,11 +57,14 @@ public class EditorsPreferencePage extends PreferencePage implements IWorkbenchP
    private static String USE_EXTERNAL_COMPARE_EDITOR_FOR_TEXT = "use.external.compare.editor.for.text";
    private static String EXTERNAL_COMPARE_EDITOR_FOR_TEXT = "external.compare.editor.for.text";
    private static String USE_SERVER_LINKS = "use.server.links";
+   // Stored inverted so an unset setting shows lines by default
+   private static String ARTIFACT_EDITOR_HIDE_LINES = "artifact.editor.hide.lines";
    private Button artifactEditorButton;
    private Button editButton;
    private Button useCompareEditorForTextCompares;
    private Button showTokenForChangeName;
    private Button useServerLinks;
+   private Button showArtifactEditorLines;
    private Text compareEditorTextBox;
 
    public static boolean isCloseChangeReportEditorsOnShutdown() {
@@ -69,6 +73,22 @@ public class EditorsPreferencePage extends PreferencePage implements IWorkbenchP
 
    public static boolean isUseServerLinks() {
       return OseeApiService.userSvc().getBooleanSetting(USE_SERVER_LINKS);
+   }
+
+   /**
+    * Separator lines in the Artifact Editor are never shown in Dark Mode; in Light Mode they are shown unless turned off
+    * in this page.
+    */
+   public static boolean isShowArtifactEditorLines() {
+      if (AWorkbench.isDarkMode()) {
+         return false;
+      }
+      try {
+         return !OseeApiService.userSvc().getBooleanSetting(ARTIFACT_EDITOR_HIDE_LINES);
+      } catch (OseeCoreException ex) {
+         OseeLog.log(Activator.class, Level.SEVERE, ex);
+         return true;
+      }
    }
 
    public static boolean isUseExternalCompareEditorForText() {
@@ -117,6 +137,16 @@ public class EditorsPreferencePage extends PreferencePage implements IWorkbenchP
          useServerLinks.setText("Use server links on drag and drop");
          boolean value = OseeApiService.userSvc().getBooleanSetting(USE_SERVER_LINKS);
          useServerLinks.setSelection(value);
+      } catch (OseeCoreException ex) {
+         OseeLog.log(Activator.class, Level.SEVERE, ex);
+      }
+
+      try {
+         showArtifactEditorLines = new Button(composite, SWT.CHECK);
+         showArtifactEditorLines.setLayoutData(new GridData(SWT.LEFT, SWT.TOP, true, false));
+         showArtifactEditorLines.setText("Show separator lines in Artifact Editor (Light Mode only)");
+         boolean hide = OseeApiService.userSvc().getBooleanSetting(ARTIFACT_EDITOR_HIDE_LINES);
+         showArtifactEditorLines.setSelection(!hide);
       } catch (OseeCoreException ex) {
          OseeLog.log(Activator.class, Level.SEVERE, ex);
       }
@@ -281,6 +311,10 @@ public class EditorsPreferencePage extends PreferencePage implements IWorkbenchP
          }
          boolean resultServerLink = useServerLinks.getSelection();
          OseeApiService.userSvc().setSetting(USE_SERVER_LINKS, String.valueOf(resultServerLink));
+         if (showArtifactEditorLines != null) {
+            boolean hide = !showArtifactEditorLines.getSelection();
+            OseeApiService.userSvc().setSetting(ARTIFACT_EDITOR_HIDE_LINES, String.valueOf(hide));
+         }
 
          if (showTokenForChangeName != null) {
             boolean set = showTokenForChangeName.getSelection();
