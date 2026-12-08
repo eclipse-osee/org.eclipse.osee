@@ -24,6 +24,7 @@ import org.eclipse.osee.ats.api.team.IAtsTeamDefinition;
 import org.eclipse.osee.ats.api.user.AtsUser;
 import org.eclipse.osee.ats.api.util.IAtsChangeSet;
 import org.eclipse.osee.ats.api.workdef.model.WorkDefinition;
+import org.eclipse.osee.ats.api.workflow.clone.DuplicateWorkflowData;
 import org.eclipse.osee.framework.core.data.ArtifactToken;
 import org.eclipse.osee.framework.core.data.ArtifactTypeToken;
 
@@ -75,6 +76,8 @@ public interface IAtsActionService {
    NewActionData createAction(NewActionData newActionData);
 
    NewActionDataMulti createActions(NewActionDataMulti newActionDatas);
+
+   DuplicateWorkflowData duplicateWorkflowAsIs(DuplicateWorkflowData data);
 
    /**
     * @param opName - will be the transaction comment and in potentially in error text, should be unique

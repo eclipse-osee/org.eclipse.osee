@@ -13,14 +13,23 @@
 
 package org.eclipse.osee.ats.rest.internal.workitem;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import org.eclipse.osee.ats.api.AtsApi;
 import org.eclipse.osee.ats.api.user.AtsUser;
 import org.eclipse.osee.ats.api.util.IAtsChangeSet;
+import org.eclipse.osee.ats.api.workflow.IAtsTeamWorkflow;
 import org.eclipse.osee.ats.api.workflow.NewActionData;
 import org.eclipse.osee.ats.api.workflow.NewActionDataMulti;
+import org.eclipse.osee.ats.api.workflow.clone.DuplicateWorkflowData;
 import org.eclipse.osee.ats.core.action.AtsActionService;
 import org.eclipse.osee.ats.core.action.CreateActionOperation;
+import org.eclipse.osee.ats.core.workflow.util.DuplicateWorkflowAsIsOperation;
 import org.eclipse.osee.framework.core.data.ArtifactId;
+import org.eclipse.osee.framework.core.data.ArtifactToken;
 import org.eclipse.osee.framework.core.data.TransactionId;
 import org.eclipse.osee.framework.core.data.TransactionToken;
 import org.eclipse.osee.framework.jdk.core.util.ElapsedTime;
@@ -128,6 +137,89 @@ public class AtsActionServiceServer extends AtsActionService {
       }
 
       return datas;
+   }
+
+   @Override
+   public DuplicateWorkflowData duplicateWorkflowAsIs(DuplicateWorkflowData data) {
+      if (data == null) {
+         data = new DuplicateWorkflowData();
+      }
+      try {
+         if (data.getTeamWfIds() == null || data.getTeamWfIds().isEmpty()) {
+            data.getRd().error("Team Workflows can not be empty.");
+            return data;
+         }
+
+         AtsUser asUser = atsApi.getUserService().getCurrentUser();
+         if (asUser == null || asUser.isUnAssigned()) {
+            data.getRd().error("A valid acting user is required.");
+            return data;
+         }
+
+         List<Long> teamWfLongIds = new ArrayList<>();
+         for (ArtifactId teamWfId : data.getTeamWfIds()) {
+            teamWfLongIds.add(teamWfId.getId());
+         }
+         Map<Long, ArtifactToken> teamWfTokens = new HashMap<>();
+         for (ArtifactToken teamWfToken : atsApi.getQueryService().getArtifacts(teamWfLongIds)) {
+            teamWfTokens.put(teamWfToken.getId(), teamWfToken);
+         }
+
+         List<IAtsTeamWorkflow> teamWfs = new ArrayList<>();
+         for (ArtifactId teamWfId : data.getTeamWfIds()) {
+            ArtifactToken teamWfToken = teamWfTokens.get(teamWfId.getId());
+            IAtsTeamWorkflow teamWf = teamWfToken == null ? null : atsApi.getWorkItemService().getTeamWf(teamWfToken);
+            if (teamWf == null) {
+               data.getRd().errorf("Team Workflow [%s] could not be loaded.", teamWfId);
+               return data;
+            }
+            teamWfs.add(teamWf);
+         }
+
+         DuplicateWorkflowAsIsOperation operation = new DuplicateWorkflowAsIsOperation(teamWfs,
+            data.isDuplicateTasks(), data.getTitle(), asUser, atsApi);
+         operation.setDuplicateWorkflowData(data);
+         operation.setComment(data.getComment());
+         operation.setNewAction(data.isNewAction());
+         operation.setOriginator(resolveOriginator(data.getOriginatorArtId()));
+         if (data.getAssigneeArtIds() != null) {
+            operation.setAssignees(resolveUsers(data.getAssigneeArtIds()));
+         }
+         operation.setDescription(data.getDescription());
+         operation.setChangeType(data.getChangeType());
+         operation.setPriority(data.getPriority());
+         operation.setPoints(data.getPoints());
+
+         data.getRd().merge(operation.run());
+         data.setTransaction(operation.getTransaction());
+         if (!data.getRd().isErrors()) {
+            for (IAtsTeamWorkflow teamWf : teamWfs) {
+               IAtsTeamWorkflow newTeamWf = operation.getResults().get(teamWf);
+               if (newTeamWf != null) {
+                  data.getNewTeamWfIds().add(newTeamWf.getArtifactId());
+               }
+            }
+         }
+      } catch (Exception ex) {
+         data.getRd().errorf("Exception duplicating workflow [%s]", Lib.exceptionToString(ex));
+      }
+      return data;
+   }
+
+   private AtsUser resolveOriginator(String userArtId) {
+      return Strings.isValid(userArtId) ? atsApi.getUserService().getUserById(ArtifactId.valueOf(userArtId)) : null;
+   }
+
+   private Collection<AtsUser> resolveUsers(Collection<String> userArtIds) {
+      List<AtsUser> users = new ArrayList<>();
+      if (userArtIds != null) {
+         for (String userArtId : userArtIds) {
+            if (Strings.isValid(userArtId)) {
+               users.add(atsApi.getUserService().getUserById(ArtifactId.valueOf(userArtId)));
+            }
+         }
+      }
+      return users;
    }
 
 }

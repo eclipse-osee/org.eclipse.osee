@@ -14,6 +14,7 @@
 package org.eclipse.osee.ats.core.workflow.util;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
 import org.eclipse.osee.ats.api.AtsApi;
@@ -23,7 +24,7 @@ import org.eclipse.osee.ats.api.user.AtsUser;
 import org.eclipse.osee.ats.api.workflow.IAtsTeamWorkflow;
 import org.eclipse.osee.ats.api.workflow.NewActionData;
 import org.eclipse.osee.ats.api.workflow.NewActionDataMulti;
-import org.eclipse.osee.ats.core.internal.AtsApiService;
+import org.eclipse.osee.framework.core.data.ArtifactId;
 import org.eclipse.osee.framework.jdk.core.result.XResultData;
 import org.eclipse.osee.framework.jdk.core.util.Conditions;
 
@@ -49,13 +50,14 @@ public class DuplicateWorkflowAtStartStateOperation extends AbstractDuplicateWor
       }
 
       NewActionDataMulti datas = new NewActionDataMulti(title, atsApi.user());
-      for (IAtsTeamWorkflow teamWf : teamWfs) {
+      List<IAtsTeamWorkflow> sourceTeamWfs = new LinkedList<>(teamWfs);
+      for (IAtsTeamWorkflow teamWf : sourceTeamWfs) {
 
          // assignees == add in existing assignees, leads and originator (current user)
          List<AtsUser> assignees = new LinkedList<>();
          assignees.addAll(teamWf.getAssignees());
          IAtsTeamDefinition teamDef = teamWf.getTeamDefinition();
-         assignees.addAll(AtsApiService.get().getTeamDefinitionService().getLeads(teamDef));
+         assignees.addAll(atsApi.getTeamDefinitionService().getLeads(teamDef));
          AtsUser user = atsApi.getUserService().getCurrentUser();
          if (!assignees.contains(user)) {
             assignees.add(user);
@@ -74,6 +76,21 @@ public class DuplicateWorkflowAtStartStateOperation extends AbstractDuplicateWor
 
       NewActionDataMulti newDatas = atsApi.getActionService().createActions(datas);
       results.merge(newDatas.getRd());
+      oldToNewMap = new HashMap<>();
+      int index = 0;
+      for (NewActionData newData : newDatas.getNewActionDatas()) {
+         if (index >= teamWfs.size()) {
+            break;
+         }
+         for (ArtifactId teamWfId : newData.getActResult().getTeamWfs()) {
+            IAtsTeamWorkflow newTeamWf = atsApi.getWorkItemService().getTeamWf(teamWfId);
+            if (newTeamWf != null) {
+               oldToNewMap.put(sourceTeamWfs.get(index), newTeamWf);
+               break;
+            }
+         }
+         index++;
+      }
 
       return results;
    }

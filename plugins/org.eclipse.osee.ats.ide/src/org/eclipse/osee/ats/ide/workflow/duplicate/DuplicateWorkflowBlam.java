@@ -16,15 +16,15 @@ package org.eclipse.osee.ats.ide.workflow.duplicate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.LinkedList;
 import java.util.List;
 import org.eclipse.core.runtime.IProgressMonitor;
 import org.eclipse.osee.ats.api.data.AtsArtifactTypes;
 import org.eclipse.osee.ats.api.user.AtsUser;
 import org.eclipse.osee.ats.api.util.AtsImage;
+import org.eclipse.osee.ats.api.util.AtsUtil;
 import org.eclipse.osee.ats.api.util.IValidatingOperation;
 import org.eclipse.osee.ats.api.workflow.IAtsTeamWorkflow;
-import org.eclipse.osee.ats.core.workflow.util.DuplicateWorkflowAsIsOperation;
+import org.eclipse.osee.ats.api.workflow.clone.DuplicateWorkflowData;
 import org.eclipse.osee.ats.core.workflow.util.DuplicateWorkflowAtStartStateOperation;
 import org.eclipse.osee.ats.ide.blam.AbstractAtsBlam;
 import org.eclipse.osee.ats.ide.editor.WorkflowEditor;
@@ -40,7 +40,6 @@ import org.eclipse.osee.framework.jdk.core.util.Collections;
 import org.eclipse.osee.framework.logging.OseeLevel;
 import org.eclipse.osee.framework.logging.OseeLog;
 import org.eclipse.osee.framework.skynet.core.artifact.Artifact;
-import org.eclipse.osee.framework.skynet.core.demo.DemoUtilCore;
 import org.eclipse.osee.framework.ui.plugin.util.AWorkbench;
 import org.eclipse.osee.framework.ui.plugin.xnavigate.XNavItemCat;
 import org.eclipse.osee.framework.ui.skynet.blam.AbstractBlam;
@@ -62,7 +61,7 @@ public class DuplicateWorkflowBlam extends AbstractAtsBlam {
 
    private static final String BLAM_NAME = "Duplicate Workflow";
    final static String TEAM_WORKFLOW = "Team Workflow (drop here)";
-   private final static String DUPLICATE_WORKFLOW =
+   final static String DUPLICATE_WORKFLOW =
       "Duplicate Workflow - creates carbon copy with all fields and assignees intact.";
    private final static String CREATE_NEW_WORFLOW_IN_START_STATE =
       "Create new Workflow - creates new workflow in start state with current assignees.";
@@ -111,82 +110,79 @@ public class DuplicateWorkflowBlam extends AbstractAtsBlam {
 
    @Override
    public void runOperation(final VariableMap variableMap, IProgressMonitor monitor) {
-
-      // Remove when demo operation test is implemented in Blam
-      if (DemoUtilCore.isDemoDbBlamTest()) {
-         return;
+      Runnable duplicateOperation = () -> runDuplicateOperation(variableMap);
+      if (AtsUtil.isInTest()) {
+         duplicateOperation.run();
+      } else {
+         Displays.ensureInDisplayThread(duplicateOperation);
       }
+   }
 
-      Displays.ensureInDisplayThread(new Runnable() {
-         @Override
-         public void run() {
-            try {
-               List<Artifact> artifacts = variableMap.getArtifacts(TEAM_WORKFLOW);
-               boolean duplicateTasks = variableMap.getBoolean(DUPLICATE_TASKS);
-               boolean createNewWorkflow =
-                  variableMap.getString(DUPLICATE_METHOD).equals(CREATE_NEW_WORFLOW_IN_START_STATE);
-               boolean duplicateWorkflow = variableMap.getString(DUPLICATE_METHOD).equals(DUPLICATE_WORKFLOW);
-               String title = variableMap.getString(TITLE);
+   private void runDuplicateOperation(VariableMap variableMap) {
+      try {
+         List<Artifact> artifacts = variableMap.getArtifacts(TEAM_WORKFLOW);
+         boolean duplicateTasks = variableMap.getBoolean(DUPLICATE_TASKS);
+         boolean createNewWorkflow =
+            variableMap.getString(DUPLICATE_METHOD).equals(CREATE_NEW_WORFLOW_IN_START_STATE);
+         boolean duplicateWorkflow = variableMap.getString(DUPLICATE_METHOD).equals(DUPLICATE_WORKFLOW);
+         String title = variableMap.getString(TITLE);
 
-               if (artifacts.isEmpty()) {
-                  AWorkbench.popup("ERROR", "Must drag in Team Workflow to duplicate.");
-                  return;
-               }
-               if (!createNewWorkflow && !duplicateWorkflow) {
-                  AWorkbench.popup("ERROR", "Please select \"Duplicate Method\".");
-                  return;
-               }
-               if (duplicateTasks && createNewWorkflow) {
-                  AWorkbench.popup("ERROR", "Can not create workflow as new and duplicate tasks.");
-                  return;
-               }
-               Artifact artifact = artifacts.iterator().next();
-               if (!artifact.isOfType(AtsArtifactTypes.TeamWorkflow)) {
-                  AWorkbench.popup("ERROR", "Artifact MUST be Team Workflow");
-                  return;
-               }
-               try {
-                  Collection<TeamWorkFlowArtifact> teamArts = new ArrayList<TeamWorkFlowArtifact>();
-                  for (Artifact art : artifacts) {
-                     if (art instanceof TeamWorkFlowArtifact) {
-                        teamArts.add((TeamWorkFlowArtifact) art);
-                     }
-                  }
-                  //run from the BLAM editor directly, need to initalize default teamWFs
-                  if (!teamArts.isEmpty()) {
-                     if (defaultTeamWorkflows == null) {
-                        setDefaultTeamWorkflows(teamArts);
-                     }
-                  }
-                  if (createNewWorkflow) {
-                     handleCreateNewWorkflow(teamArts, title);
-                  } else {
-                     handleCreateDuplicate(teamArts, duplicateTasks, title);
-                  }
-               } catch (Exception ex) {
-                  log(ex);
-               } finally {
-                  AtsUtilClient.setEmailEnabled(true);
-               }
+         if (artifacts.isEmpty()) {
+            showError("Must drag in Team Workflow to duplicate.");
+            return;
+         }
+         if (!createNewWorkflow && !duplicateWorkflow) {
+            showError("Please select \"Duplicate Method\".");
+            return;
+         }
+         if (duplicateTasks && createNewWorkflow) {
+            showError("Can not create workflow as new and duplicate tasks.");
+            return;
+         }
+         Artifact artifact = artifacts.iterator().next();
+         if (!artifact.isOfType(AtsArtifactTypes.TeamWorkflow)) {
+            showError("Artifact MUST be Team Workflow");
+            return;
+         }
 
-            } catch (Exception ex) {
-               OseeLog.log(Activator.class, OseeLevel.SEVERE_POPUP, ex);
+         Collection<IAtsTeamWorkflow> teamWfs = new ArrayList<>();
+         for (Artifact art : artifacts) {
+            IAtsTeamWorkflow teamWf = AtsApiService.get().getWorkItemService().getTeamWf(art);
+            if (teamWf != null) {
+               teamWfs.add(teamWf);
             }
-         };
-      });
+         }
+         if (teamWfs.isEmpty()) {
+            showError("No Team Workflows could be resolved.");
+            return;
+         }
+         if (createNewWorkflow) {
+            handleCreateNewWorkflow(teamWfs, title);
+         } else {
+            handleCreateDuplicate(teamWfs, duplicateTasks, title);
+         }
+      } catch (Exception ex) {
+         OseeLog.log(Activator.class, OseeLevel.SEVERE_POPUP, ex);
+      } finally {
+         AtsUtilClient.setEmailEnabled(true);
+      }
+   }
+
+   private void showError(String message) {
+      if (AtsUtil.isInTest()) {
+         log(message);
+      } else {
+         Displays.ensureInDisplayThread(() -> AWorkbench.popup("ERROR", message));
+      }
    }
 
    //////////////////////////////////////////
    // Helpers
    //////////////////////////////////////////
 
-   private void handleCreateNewWorkflow(Collection<TeamWorkFlowArtifact> teamArts, String title) {
+   private void handleCreateNewWorkflow(Collection<IAtsTeamWorkflow> teamWfs, String title) {
       AtsUser user = AtsApiService.get().getUserService().getCurrentUser();
 
-      List<IAtsTeamWorkflow> teamWfs = new LinkedList<>();
-      for (TeamWorkFlowArtifact teamArt : getDefaultTeamWorkflows()) {
-         teamWfs.add(teamArt);
-      }
       DuplicateWorkflowAtStartStateOperation op =
          new DuplicateWorkflowAtStartStateOperation(teamWfs, title, user, AtsApiService.get());
       IValidatingOperation operation = op;
@@ -194,9 +190,7 @@ public class DuplicateWorkflowBlam extends AbstractAtsBlam {
       XResultData results = validateAndRun(operation);
 
       if (!results.isErrors()) {
-         for (IAtsTeamWorkflow newTeamArt : op.getResults().values()) {
-            WorkflowEditor.edit(newTeamArt);
-         }
+         openWorkflowEditors(op.getResults().values());
       }
    }
 
@@ -216,23 +210,33 @@ public class DuplicateWorkflowBlam extends AbstractAtsBlam {
       return results;
    }
 
-   private void handleCreateDuplicate(Collection<TeamWorkFlowArtifact> teamArts, boolean duplicateTasks, String title) {
+   private void handleCreateDuplicate(Collection<IAtsTeamWorkflow> teamWfs, boolean duplicateTasks, String title) {
       AtsUser user = AtsApiService.get().getUserService().getCurrentUser();
 
-      List<IAtsTeamWorkflow> teamWfs = new LinkedList<>();
-      for (TeamWorkFlowArtifact teamArt : getDefaultTeamWorkflows()) {
-         teamWfs.add(teamArt);
+      DuplicateWorkflowData data = new DuplicateWorkflowData();
+      for (IAtsTeamWorkflow teamWf : teamWfs) {
+         data.getTeamWfIds().add(teamWf.getArtifactId());
       }
-      DuplicateWorkflowAsIsOperation op =
-         new DuplicateWorkflowAsIsOperation(teamWfs, duplicateTasks, title, user, AtsApiService.get());
-      IValidatingOperation operation = op;
-
-      XResultData results = validateAndRun(operation);
-
-      if (!results.isErrors()) {
-         for (IAtsTeamWorkflow newTeamArt : op.getResults().values()) {
-            WorkflowEditor.edit(newTeamArt);
+      data.setAsUserArtId(user.getArtifactId().getIdString());
+      data.setTitle(title);
+      data.setDuplicateTasks(duplicateTasks);
+      DuplicateWorkflowData result = AtsApiService.get().getActionService().duplicateWorkflowAsIs(data);
+      if (!result.getRd().isErrors()) {
+         List<IAtsTeamWorkflow> newTeamWfs = new ArrayList<>();
+         for (org.eclipse.osee.framework.core.data.ArtifactId teamWfId : result.getNewTeamWfIds()) {
+            newTeamWfs.add(AtsApiService.get().getWorkItemService().getTeamWf(teamWfId));
          }
+         openWorkflowEditors(newTeamWfs);
+      }
+   }
+
+   private void openWorkflowEditors(Collection<IAtsTeamWorkflow> teamWfs) {
+      if (!AtsUtil.isInTest()) {
+         Displays.ensureInDisplayThread(() -> {
+            for (IAtsTeamWorkflow teamWf : teamWfs) {
+               WorkflowEditor.edit(teamWf);
+            }
+         });
       }
    }
 

@@ -15,6 +15,7 @@ package org.eclipse.osee.ats.ide.integration.tests.ats.workflow;
 
 import org.eclipse.osee.ats.ide.integration.tests.ats.workflow.action.AtsTest_Workflow_Action_Suite;
 import org.eclipse.osee.ats.ide.integration.tests.ats.workflow.cr.AtsTest_Workflow_CR_Suite;
+import org.eclipse.osee.ats.ide.integration.tests.ats.workflow.duplicate.AtsTest_Workflow_Duplicate_Suite;
 import org.eclipse.osee.ats.ide.integration.tests.ats.workflow.pr.AtsTest_Workflow_PR_Suite;
 import org.eclipse.osee.ats.ide.integration.tests.ats.workflow.review.AtsTest_Workflow_Review_Suite;
 import org.eclipse.osee.ats.ide.integration.tests.ats.workflow.task.AtsTest_Workflow_Task_Suite;
@@ -31,6 +32,7 @@ import org.junit.runners.Suite;
 @Suite.SuiteClasses({
    TaskTrackingOperationTest.class,
    AtsTest_Workflow_CR_Suite.class,
+   AtsTest_Workflow_Duplicate_Suite.class,
    AtsTest_Workflow_PR_Suite.class,
    TeamWorkflowTest.class,
    TeamWorkflowProvidersTest.class,

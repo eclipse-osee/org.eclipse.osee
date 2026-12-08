@@ -76,6 +76,7 @@ import org.eclipse.osee.ats.api.workflow.NewActionDataMulti;
 import org.eclipse.osee.ats.api.workflow.NewActionResult;
 import org.eclipse.osee.ats.api.workflow.WorkItemLastMod;
 import org.eclipse.osee.ats.api.workflow.WorkItemType;
+import org.eclipse.osee.ats.api.workflow.clone.DuplicateWorkflowData;
 import org.eclipse.osee.ats.api.workflow.cr.bit.model.BuildImpactDatas;
 import org.eclipse.osee.ats.api.workflow.journal.JournalData;
 import org.eclipse.osee.ats.api.workflow.transition.TransitionData;
@@ -518,6 +519,11 @@ public final class AtsActionEndpointImpl implements AtsActionEndpointApi {
    public NewActionDataMulti createActions(NewActionDataMulti newActionDatas) {
       NewActionDataMulti datas = atsApi.getActionService().createActions(newActionDatas);
       return datas;
+   }
+
+   @Override
+   public DuplicateWorkflowData duplicateWorkflowAsIs(DuplicateWorkflowData data) {
+      return atsApi.getActionService().duplicateWorkflowAsIs(data);
    }
 
    @Override

@@ -12,14 +12,20 @@
  **********************************************************************/
 package org.eclipse.osee.ats.ide.workflow.action;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import org.eclipse.osee.ats.api.AtsApi;
+import org.eclipse.osee.ats.api.IAtsWorkItem;
+import org.eclipse.osee.ats.api.util.AtsTopicEvent;
 import org.eclipse.osee.ats.api.workflow.IAtsAction;
 import org.eclipse.osee.ats.api.workflow.IAtsTeamWorkflow;
 import org.eclipse.osee.ats.api.workflow.NewActionData;
 import org.eclipse.osee.ats.api.workflow.NewActionDataMulti;
+import org.eclipse.osee.ats.api.workflow.clone.DuplicateWorkflowData;
 import org.eclipse.osee.ats.core.action.AtsActionService;
 import org.eclipse.osee.framework.core.data.ArtifactId;
 import org.eclipse.osee.framework.core.data.ArtifactToken;
+import org.eclipse.osee.framework.core.data.TransactionId;
 import org.eclipse.osee.framework.jdk.core.type.OseeCoreException;
 import org.eclipse.osee.framework.jdk.core.util.ElapsedTime;
 import org.eclipse.osee.framework.jdk.core.util.ElapsedTime.Units;
@@ -62,6 +68,8 @@ public class AtsActionServiceIde extends AtsActionService {
             newData.getActResult().getAtsTeamWfs().add(teamWf);
          }
       }
+      postWorkItemEvents(newData.getActResult().getAtsTeamWfs(), newData.getActResult().getTransaction(),
+         newData.getMemberData() == null ? null : newData.getMemberData().getMemberArt());
       data.getDebugRd().log(timeReload.getTimeSpentString(Units.MSEC));
 
       return newData;
@@ -92,8 +100,53 @@ public class AtsActionServiceIde extends AtsActionService {
                nad.getActResult().getAtsTeamWfs().add(teamWf);
             }
          }
+         postWorkItemEvents(nad.getActResult().getAtsTeamWfs(), datas2.getTransaction(),
+            nad.getMemberData() == null ? null : nad.getMemberData().getMemberArt());
       }
       return datas2;
+   }
+
+   @Override
+   public DuplicateWorkflowData duplicateWorkflowAsIs(DuplicateWorkflowData data) {
+      DuplicateWorkflowData result = atsApi.getServerEndpoints().getActionEndpoint().duplicateWorkflowAsIs(data);
+      if (result.getRd().isErrors()) {
+         XResultDataUI.report(result.getRd(), "Duplicate Workflow Error");
+         return result;
+      }
+      Collection<IAtsWorkItem> workItems = new ArrayList<>();
+      for (ArtifactId teamWfId : result.getNewTeamWfIds()) {
+         IAtsTeamWorkflow teamWf = atsApi.getWorkItemService().getTeamWf(teamWfId);
+         if (teamWf != null) {
+            workItems.add(teamWf);
+         }
+      }
+      if (data.getMemberData() != null && data.getMemberData().getMemberArt() != null) {
+         IAtsWorkItem collector = atsApi.getWorkItemService().getWorkItem(data.getMemberData().getMemberArt());
+         if (collector != null) {
+            workItems.add(collector);
+         }
+      }
+      postWorkItemEvents(workItems, result.getTransaction(), null);
+      return result;
+   }
+
+   private void postWorkItemEvents(Collection<? extends IAtsWorkItem> workItems, TransactionId transaction,
+      ArtifactId additionalWorkItemId) {
+      Collection<IAtsWorkItem> eventWorkItems = new ArrayList<>();
+      if (workItems != null) {
+         eventWorkItems.addAll(workItems);
+      }
+      if (additionalWorkItemId != null) {
+         IAtsWorkItem additionalWorkItem = atsApi.getWorkItemService().getWorkItem(additionalWorkItemId);
+         if (additionalWorkItem != null) {
+            eventWorkItems.add(additionalWorkItem);
+         }
+      }
+      if (!eventWorkItems.isEmpty()) {
+         atsApi.getStoreService().reload(eventWorkItems);
+         atsApi.getEventService().postAtsWorkItemTopicEvent(AtsTopicEvent.WORK_ITEM_MODIFIED, eventWorkItems,
+            transaction);
+      }
    }
 
 }
