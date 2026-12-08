@@ -19,6 +19,7 @@ import java.util.logging.Level;
 import org.eclipse.jface.action.Action;
 import org.eclipse.jface.action.IAction;
 import org.eclipse.jface.action.ToolBarManager;
+import org.eclipse.jface.resource.JFaceResources;
 import org.eclipse.osee.ats.api.AtsApi;
 import org.eclipse.osee.ats.api.IAtsWorkItem;
 import org.eclipse.osee.ats.api.data.AtsAttributeTypes;
@@ -30,6 +31,7 @@ import org.eclipse.osee.ats.core.workflow.log.AtsLogUtility;
 import org.eclipse.osee.ats.ide.editor.WorkflowEditor;
 import org.eclipse.osee.ats.ide.internal.Activator;
 import org.eclipse.osee.ats.ide.internal.AtsApiService;
+import org.eclipse.osee.ats.ide.util.widgets.xx.XXReviewInfoWfeWidget;
 import org.eclipse.osee.ats.ide.util.widgets.xx.XXTaskInfoWfeWidget;
 import org.eclipse.osee.ats.ide.workdef.XWidgetWorkDefRenderer;
 import org.eclipse.osee.ats.ide.workflow.AbstractWorkflowArtifact;
@@ -52,6 +54,7 @@ import org.eclipse.osee.framework.ui.swt.ImageManager;
 import org.eclipse.osee.framework.ui.swt.Widgets;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.Color;
+import org.eclipse.swt.graphics.RGB;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
@@ -59,6 +62,8 @@ import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.ToolBar;
 import org.eclipse.ui.forms.IManagedForm;
 import org.eclipse.ui.forms.SectionPart;
+import org.eclipse.ui.forms.events.ExpansionAdapter;
+import org.eclipse.ui.forms.events.ExpansionEvent;
 import org.eclipse.ui.forms.widgets.ExpandableComposite;
 import org.eclipse.ui.forms.widgets.Section;
 
@@ -67,20 +72,25 @@ import org.eclipse.ui.forms.widgets.Section;
  */
 public final class WfeWorkflowSection extends SectionPart {
 
+   private static final String TITLE_BAR_BACKGROUND_COLOR_KEY =
+      "org.eclipse.osee.ats.ide.workflow.titleBarBackground";
+
    protected final AbstractWorkflowArtifact sma;
    private final StateDefinition stateDef;
    private boolean currentStateStyle;
    private boolean currentStateStyleInitialized;
    private boolean sectionCreated = false;
    private boolean titleStyleInitialized;
-   private Color titleBarBackground;
    private Composite mainComp;
    private final List<XWidget> xWidgets = new ArrayList<>();
    private Section section;
    private final WorkflowEditor editor;
    private final AtsApi atsApi;
    private boolean pinned;
+   private XXReviewInfoWfeWidget reviewInfoXWidget;
    private XXTaskInfoWfeWidget taskInfoXWidget;
+   private Composite reviewFooterComp;
+   private Composite taskFooterComp;
    private XFormToolkit toolkit;
    private Composite workComp;
 
@@ -107,8 +117,17 @@ public final class WfeWorkflowSection extends SectionPart {
          section.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
          boolean isCurrentSectionExpanded = isCurrentSectionExpanded();
 
-         // Don't create till current-state / expanded, only main comp
-         createWfeSection();
+         section.addExpansionListener(new ExpansionAdapter() {
+            @Override
+            public void expansionStateChanged(ExpansionEvent event) {
+               if (event.getState()) {
+                  createWfeSection();
+               }
+            }
+         });
+         if (isCurrentSectionExpanded) {
+            createWfeSection();
+         }
 
          createPinAction(section);
 
@@ -135,9 +154,8 @@ public final class WfeWorkflowSection extends SectionPart {
    }
 
    public void expand() {
-      section.setExpanded(true);
-
       createWfeSection();
+      section.setExpanded(true);
    }
 
    public boolean isPinned() {
@@ -151,14 +169,12 @@ public final class WfeWorkflowSection extends SectionPart {
     */
    private void refreshStateTitle() {
       boolean isCurrentState = isCurrentState();
-      String currentStateTitle =
-         getCurrentStateTitle(sma, stateDef.getName(), isCurrentState, stateDef.isCancelled());
+      String currentStateTitle = getCurrentStateTitle(sma, stateDef.getName(), isCurrentState, stateDef.isCancelled());
       if (!currentStateTitle.equals(section.getText())) {
          section.setText(currentStateTitle);
       }
       if (!titleStyleInitialized) {
-         titleBarBackground = new Color(section.getDisplay(), 220, 235, 252);
-         section.setTitleBarBackground(titleBarBackground);
+         section.setTitleBarBackground(getTitleBarBackgroundColor());
          section.setTitleBarBorderColor(null);
          section.setTitleBarGradientBackground(null);
          titleStyleInitialized = true;
@@ -176,6 +192,13 @@ public final class WfeWorkflowSection extends SectionPart {
 
    private boolean isCurrentSectionExpanded() {
       return sma.isInState(stateDef);
+   }
+
+   static Color getTitleBarBackgroundColor() {
+      if (!JFaceResources.getColorRegistry().hasValueFor(TITLE_BAR_BACKGROUND_COLOR_KEY)) {
+         JFaceResources.getColorRegistry().put(TITLE_BAR_BACKGROUND_COLOR_KEY, new RGB(220, 235, 252));
+      }
+      return JFaceResources.getColorRegistry().get(TITLE_BAR_BACKGROUND_COLOR_KEY);
    }
 
    private synchronized void createWfeSection() {
@@ -247,6 +270,7 @@ public final class WfeWorkflowSection extends SectionPart {
       }
 
       createTaskFooter();
+      createReviewFooter();
 
       computeTextSizesAndReflow();
       return workComp;
@@ -297,14 +321,60 @@ public final class WfeWorkflowSection extends SectionPart {
    }
 
    private void createTaskFooter() {
-      if (sma instanceof TeamWorkFlowArtifact) {
-         Composite comp = new Composite(workComp, SWT.None);
-         GridLayout layout = new GridLayout(6, false);
-         comp.setLayout(layout);
-         comp.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
-         taskInfoXWidget = new XXTaskInfoWfeWidget((TeamWorkFlowArtifact) sma, comp);
+      if (isCurrentState() && taskFooterComp == null && sma instanceof TeamWorkFlowArtifact) {
+         taskFooterComp = new Composite(workComp, SWT.None);
+         GridLayout layout = ALayout.getZeroMarginLayout(6, false);
+         taskFooterComp.setLayout(layout);
+         taskFooterComp.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
+         taskInfoXWidget =
+            new XXTaskInfoWfeWidget(getManagedForm(), (TeamWorkFlowArtifact) sma, taskFooterComp, editor);
          xWidgets.add(taskInfoXWidget);
       }
+   }
+
+   private void createReviewFooter() {
+      if (isCurrentState() && reviewFooterComp == null && sma.isTeamWorkflow()) {
+         reviewFooterComp = new Composite(workComp, SWT.NONE);
+         reviewFooterComp.setLayout(ALayout.getZeroMarginLayout(6, false));
+         reviewFooterComp.setLayoutData(new GridData(GridData.FILL_HORIZONTAL));
+         reviewInfoXWidget = new XXReviewInfoWfeWidget(this, (TeamWorkFlowArtifact) sma, stateDef, reviewFooterComp);
+         xWidgets.add(reviewInfoXWidget);
+      }
+   }
+
+   private void updateCurrentStateFooters() {
+      boolean changed = false;
+      if (isCurrentState()) {
+         int footerCount = xWidgets.size();
+         createTaskFooter();
+         createReviewFooter();
+         changed = footerCount != xWidgets.size();
+      } else {
+         changed = removeFooter(taskFooterComp, taskInfoXWidget);
+         taskFooterComp = null;
+         taskInfoXWidget = null;
+         changed |= removeFooter(reviewFooterComp, reviewInfoXWidget);
+         reviewFooterComp = null;
+         reviewInfoXWidget = null;
+      }
+      if (changed && Widgets.isAccessible(workComp)) {
+         workComp.layout(true, true);
+         getManagedForm().reflow(true);
+      }
+   }
+
+   private boolean removeFooter(Composite footerComp, XWidget footerWidget) {
+      boolean changed = false;
+      if (footerWidget != null) {
+         xWidgets.remove(footerWidget);
+         footerWidget.dispose();
+         changed = true;
+      }
+      if (Widgets.isAccessible(footerComp)) {
+         footerComp.dispose();
+         changed = true;
+      }
+      return changed;
    }
 
    @Override
@@ -381,9 +451,6 @@ public final class WfeWorkflowSection extends SectionPart {
          }
       }
       super.dispose();
-      if (titleBarBackground != null && !titleBarBackground.isDisposed()) {
-         titleBarBackground.dispose();
-      }
    }
 
    @Override
@@ -395,6 +462,7 @@ public final class WfeWorkflowSection extends SectionPart {
       }
       super.refresh();
       try {
+         updateCurrentStateFooters();
          for (XWidget xWidget : xWidgets) {
             xWidget.refresh();
          }

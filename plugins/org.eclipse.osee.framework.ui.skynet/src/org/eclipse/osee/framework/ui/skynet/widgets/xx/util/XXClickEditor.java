@@ -40,8 +40,8 @@ import org.eclipse.ui.forms.widgets.SharedScrolledComposite;
 
 /**
  * Click-to-edit behavior for a read-only XX widget {@link StyledText} value (OseeInfo.useClickEdit()). Clicking the value
- * makes it editable in place with Save/Cancel buttons; Enter (single-line) or Ctrl+Enter (multi-line) saves, Esc
- * cancels, and focus leaving the widget saves. The owning widget supplies validation and persistence so the normal XX
+ * makes it editable in place with Save/Cancel buttons; Enter (single-line), Ctrl+Enter (multi-line) or Ctrl+S saves,
+ * Esc cancels, and focus leaving the widget saves. The owning widget supplies validation and persistence so the normal XX
  * storage path (setSelected, handleSelectedPersist, refresh) is unchanged.
  * <p>
  * Must be created before the widget hides the caret, so the original caret can be restored while editing.
@@ -107,7 +107,7 @@ public class XXClickEditor {
       actionBar.setVisible(false);
 
       Button saveButton = createButton(toolkit, "Save");
-      saveButton.setToolTipText(multiLine ? "Save (Ctrl+Enter)" : "Save (Enter)");
+      saveButton.setToolTipText(multiLine ? "Save (Ctrl+Enter or Ctrl+S)" : "Save (Enter or Ctrl+S)");
       saveButton.addListener(SWT.Selection, e -> save());
 
       Button cancelButton = createButton(toolkit, "Cancel");
@@ -158,6 +158,10 @@ public class XXClickEditor {
                e.doit = false;
                save();
             }
+         } else if (e.keyCode == 's' && (e.stateMask & SWT.MODIFIER_MASK) == SWT.MOD1) {
+            // Ctrl+S (Cmd+S on Mac) saves, matching the familiar editor save key
+            e.doit = false;
+            save();
          }
       });
       sText.addModifyListener(e -> {

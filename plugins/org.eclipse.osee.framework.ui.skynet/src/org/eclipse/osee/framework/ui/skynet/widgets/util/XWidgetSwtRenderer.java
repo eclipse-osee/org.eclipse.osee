@@ -242,6 +242,11 @@ public class XWidgetSwtRenderer implements WidgetDebugProvider {
             if (artifact != null) {
                xWidget.setArtifact(artifact);
             }
+            // Caller read-only (e.g. read-only artifact) must apply before controls are built so the label renders
+            // as plain text instead of an edit hyperlink. Only downgrades; never makes a read-only widget editable.
+            if (!isEditable) {
+               xWidget.setEditable(false);
+            }
             xWidgets.add(xWidget);
 
             if (xWidgetSwtRendererListener != null) {

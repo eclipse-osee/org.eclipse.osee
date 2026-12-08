@@ -737,7 +737,7 @@ Many old widgets collapse onto one `XX...Widget`. (A few new names intentionally
 | XTotalHoursSpentWfeWidget | XXTotalHoursSpentWfeWidget |
 | XTitleWfeWidget | XXTitleWfeWidget |
 | XWorkflowNotesWfeWidget | XXWorkflowNotesWfeWidget |
-| ReviewInfoXWidget | XXReviewInfoWidget |
+| ReviewInfoXWidget | XXReviewInfoWfeWidget |
 | XReviewTypeWidget | XXReviewFormalTypeWidget |
 | ReviewTypeSearchWidget | ReviewFormalTypeSearchWidget |
 | TaskInfoXWidget | XXTaskInfoWfeWidget |

@@ -10,176 +10,106 @@
  * Contributors:
  *     Boeing - initial API and implementation
  **********************************************************************/
-
 package org.eclipse.osee.ats.ide.editor.tab.workflow.util;
 
-import java.util.Arrays;
-import java.util.logging.Level;
+import org.eclipse.core.runtime.IProgressMonitor;
+import org.eclipse.core.runtime.IStatus;
+import org.eclipse.core.runtime.Status;
+import org.eclipse.core.runtime.jobs.Job;
 import org.eclipse.jface.action.Action;
-import org.eclipse.osee.ats.api.column.AtsColumnTokensDefault;
-import org.eclipse.osee.ats.api.data.AtsAttributeTypes;
-import org.eclipse.osee.ats.api.workdef.model.StateDefinition;
-import org.eclipse.osee.ats.api.workflow.IAtsTask;
-import org.eclipse.osee.ats.api.workflow.note.AtsStateNote;
-import org.eclipse.osee.ats.core.column.ChangeTypeColumn;
-import org.eclipse.osee.ats.core.workflow.log.AtsLogUtility;
-import org.eclipse.osee.ats.ide.column.DeadlineColumnUI;
+import org.eclipse.osee.ats.api.IAtsWorkItem;
+import org.eclipse.osee.ats.ide.editor.WorkflowEditor;
 import org.eclipse.osee.ats.ide.internal.Activator;
 import org.eclipse.osee.ats.ide.internal.AtsApiService;
-import org.eclipse.osee.ats.ide.util.Overview;
-import org.eclipse.osee.ats.ide.workflow.AbstractWorkflowArtifact;
-import org.eclipse.osee.ats.ide.workflow.task.TaskArtifact;
-import org.eclipse.osee.ats.ide.workflow.teamwf.TeamWorkFlowArtifact;
+import org.eclipse.osee.framework.core.data.ArtifactId;
+import org.eclipse.osee.framework.core.util.CoreImage;
 import org.eclipse.osee.framework.jdk.core.result.Manipulations;
 import org.eclipse.osee.framework.jdk.core.result.XResultData;
-import org.eclipse.osee.framework.jdk.core.type.OseeCoreException;
-import org.eclipse.osee.framework.jdk.core.util.AHTML;
-import org.eclipse.osee.framework.jdk.core.util.DateUtil;
 import org.eclipse.osee.framework.logging.OseeLevel;
 import org.eclipse.osee.framework.logging.OseeLog;
+import org.eclipse.osee.framework.ui.plugin.util.AWorkbench;
 import org.eclipse.osee.framework.ui.skynet.results.XResultDataUI;
+import org.eclipse.osee.framework.ui.swt.Displays;
+import org.eclipse.osee.framework.ui.swt.ImageManager;
 
 /**
+ * Opens a print preview using the server-rendered workflow HTML.
+ *
  * @author Donald G. Dunne
  */
 public class WfePrint extends Action {
 
-   private final AbstractWorkflowArtifact sma;
-   boolean includeTaskList = true;
+   private final WorkflowEditor editor;
+   private final IAtsWorkItem suppliedWorkItem;
 
-   public WfePrint(AbstractWorkflowArtifact sma) {
-      super();
-      this.sma = sma;
+   public WfePrint(WorkflowEditor editor) {
+      this(editor, null);
+   }
+
+   public WfePrint(IAtsWorkItem workItem) {
+      this(null, workItem);
+   }
+
+   private WfePrint(WorkflowEditor editor, IAtsWorkItem workItem) {
+      super("Print Preview");
+      this.editor = editor;
+      this.suppliedWorkItem = workItem;
+      setToolTipText("Open print preview of this workflow");
+      setImageDescriptor(ImageManager.getImageDescriptor(CoreImage.PRINT));
    }
 
    @Override
    public void run() {
-      try {
-         XResultData xResultData = getResultData();
-         XResultDataUI.report(xResultData, "Print Preview of " + sma.getName(), Manipulations.RAW_HTML);
-      } catch (OseeCoreException ex) {
-         OseeLog.log(Activator.class, OseeLevel.SEVERE_POPUP, ex);
+      IAtsWorkItem workItem = getWorkItem();
+      if (workItem == null) {
+         AWorkbench.popup("Workflow is not available to print.");
+         return;
       }
-
+      String title = "Print Preview of " + workItem.getName();
+      // Server render is a network round trip; keep it off the UI thread
+      Job job = new Job(title) {
+         @Override
+         protected IStatus run(IProgressMonitor monitor) {
+            try {
+               XResultData resultData = getResultData(workItem);
+               Displays.ensureInDisplayThread(() -> XResultDataUI.report(resultData, title, Manipulations.RAW_HTML));
+            } catch (Exception ex) {
+               OseeLog.log(Activator.class, OseeLevel.SEVERE_POPUP, ex);
+            }
+            return Status.OK_STATUS;
+         }
+      };
+      job.setUser(true);
+      job.schedule();
    }
 
    public XResultData getResultData() {
+      return getResultData(getWorkItem());
+   }
+
+   private XResultData getResultData(IAtsWorkItem workItem) {
       XResultData resultData = new XResultData();
-      resultData.addRaw(AHTML.beginMultiColumnTable(100));
-      resultData.addRaw(AHTML.addRowMultiColumnTable(
-         new String[] {AHTML.getLabelValueStr(AHTML.LABEL_FONT, "Title: ", sma.getName())}));
-      resultData.addRaw(AHTML.endMultiColumnTable());
-      resultData.addRaw(AHTML.beginMultiColumnTable(100));
-      resultData.addRaw(AHTML.addRowMultiColumnTable(new String[] {
-         //
-         AHTML.getLabelValueStr(AHTML.LABEL_FONT, "Current State: ", sma.getCurrentStateName()),
-         //
-         AHTML.getLabelValueStr(AHTML.LABEL_FONT, "Team: ",
-            AtsApiService.get().getColumnService().getColumn(AtsColumnTokensDefault.TeamColumn).getColumnText(sma)),
-         //
-         AHTML.getLabelValueStr(AHTML.LABEL_FONT, "Assignees: ",
-            AtsApiService.get().getColumnService().getColumnText(AtsColumnTokensDefault.AssigneeColumn, sma)),
-         //
-         AHTML.getLabelValueStr(AHTML.LABEL_FONT, "Originator: ", sma.getCreatedBy().getName()),
-         //
-         AHTML.getLabelValueStr(AHTML.LABEL_FONT, "Created: ", DateUtil.getMMDDYYHHMM(sma.getCreatedDate()))
+      if (workItem != null) {
+         resultData.addRaw(
+            AtsApiService.get().getServerEndpoints().getActionUiEndpoint().getWorkflowHtml(workItem.getIdString()));
+      }
+      return resultData;
+   }
 
-      }));
-      resultData.addRaw(AHTML.endMultiColumnTable());
-      resultData.addRaw(AHTML.beginMultiColumnTable(100));
-      resultData.addRaw(AHTML.addRowMultiColumnTable(new String[] {
-         //
-         AHTML.getLabelValueStr(AHTML.LABEL_FONT, "Change Type: ",
-            ChangeTypeColumn.getChangeTypeStr(sma, AtsApiService.get())),
-         AHTML.getLabelValueStr(AHTML.LABEL_FONT, "Priority: ",
-            sma.getSoleAttributeValue(AtsAttributeTypes.Priority, "")),
-         AHTML.getLabelValueStr(AHTML.LABEL_FONT, "Need By: ", DeadlineColumnUI.getDateStr(sma))}));
-
-      String computedId = AtsApiService.get().getWorkItemService().getCombinedPcrId(sma);
-      resultData.addRaw(AHTML.addRowMultiColumnTable(new String[] {
-         //
-         AHTML.getLabelValueStr(AHTML.LABEL_FONT, "Workflow: ", sma.getArtifactTypeName()),
-         AHTML.getLabelValueStr(AHTML.LABEL_FONT, "ID: ", computedId)}));
-      resultData.addRaw(AHTML.endMultiColumnTable());
-      for (AtsStateNote note : AtsApiService.get().getWorkItemService().getStateNoteService().getNotes(sma)) {
-         if (note.getState().equals("")) {
-            resultData.addRaw(note.toHTML() + AHTML.newline());
+   private IAtsWorkItem getWorkItem() {
+      if (suppliedWorkItem != null) {
+         return suppliedWorkItem;
+      }
+      if (editor == null) {
+         return null;
+      }
+      IAtsWorkItem workItem = editor.getWorkItem();
+      if (workItem == null && editor.getWfeInput() != null) {
+         ArtifactId savedId = editor.getWfeInput().getSavedArtUuid();
+         if (savedId != null && savedId.isValid()) {
+            workItem = AtsApiService.get().getWorkItemService().getWorkItem(savedId.getId());
          }
       }
-      getWorkFlowHtml(resultData);
-      if (includeTaskList) {
-         getTaskHtml(resultData);
-      }
-      resultData.addRaw(AHTML.newline());
-      resultData.addRaw(AtsLogUtility.getHtml(sma.getLog(),
-         AtsApiService.get().getLogFactory().getLogProvider(sma, AtsApiService.get().getAttributeResolver()),
-         AtsApiService.get().getUserService()));
-
-      XResultData rd = new XResultData();
-      rd.addRaw(AHTML.beginMultiColumnTable(100, 1));
-      rd.addRaw(AHTML.addRowMultiColumnTable(
-         new String[] {XResultDataUI.getReport(resultData, "").getManipulatedHtml(Arrays.asList(Manipulations.NONE))}));
-      rd.addRaw(AHTML.endMultiColumnTable());
-
-      return rd;
+      return workItem;
    }
-
-   private void getTaskHtml(XResultData rd) {
-      if (!(sma instanceof TeamWorkFlowArtifact)) {
-         return;
-      }
-      try {
-         rd.addRaw(AHTML.addSpace(1) + AHTML.getLabelStr(AHTML.LABEL_FONT, "Tasks"));
-         rd.addRaw(AHTML.startBorderTable(100, Overview.normalColor, ""));
-         rd.addRaw(
-            AHTML.addHeaderRowMultiColumnTable(new String[] {"Title", "State", "POC", "%", "Hrs", "Resolution", "ID"}));
-         for (IAtsTask task : AtsApiService.get().getTaskService().getTasks((TeamWorkFlowArtifact) sma)) {
-            TaskArtifact art = (TaskArtifact) task;
-            rd.addRaw(AHTML.addRowMultiColumnTable(new String[] {
-               art.getName(),
-               art.getCurrentStateName().replaceAll("(Task|State)", ""),
-               AtsApiService.get().getColumnService().getColumnText(AtsColumnTokensDefault.AssigneeColumn, art),
-               AtsApiService.get().getWorkItemMetricsService().getPercentCompleteTotal(art) + "",
-               AtsApiService.get().getWorkItemMetricsService().getHoursSpentTotal(art) + "",
-               art.getSoleAttributeValue(AtsAttributeTypes.Resolution, ""),
-               art.getAtsId()}));
-         }
-         rd.addRaw(AHTML.endBorderTable());
-      } catch (Exception ex) {
-         OseeLog.log(Activator.class, Level.SEVERE, ex);
-         rd.addRaw("Task Exception - " + ex.getLocalizedMessage());
-      }
-   }
-
-   private void getWorkFlowHtml(XResultData rd) {
-      // Only display current or past states
-      for (StateDefinition statePage : AtsApiService.get().getWorkDefinitionService().getStatesOrderedByOrdinal(
-         sma.getWorkDefinition())) {
-         if (sma.isInState(statePage) || sma.getLog().isStateVisited(statePage)) {
-            // Don't show completed or cancelled state if not currently those state
-            if (statePage.isCompleted() && !sma.isCompleted()) {
-               continue;
-            }
-            if (statePage.isCancelled() && !sma.isCancelled()) {
-               continue;
-            }
-            StringBuffer notesSb = new StringBuffer();
-            for (AtsStateNote note : AtsApiService.get().getWorkItemService().getStateNoteService().getNotes(sma)) {
-               if (note.getState().equals(statePage.getName())) {
-                  notesSb.append(note.toHTML());
-                  notesSb.append(AHTML.newline());
-               }
-            }
-         }
-      }
-   }
-
-   public boolean isIncludeTaskList() {
-      return includeTaskList;
-   }
-
-   public void setIncludeTaskList(boolean includeTaskList) {
-      this.includeTaskList = includeTaskList;
-   }
-
 }

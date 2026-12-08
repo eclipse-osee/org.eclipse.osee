@@ -52,7 +52,8 @@ import org.junit.runners.Suite;
    ShowChangeReportActionTest.class,
    ShowMergeManagerActionTest.class,
    ShowWorkDefinitionActionTest.class,
-   SubscribedActionTest.class})
+   SubscribedActionTest.class,
+   TestingOpenWorkflowSamplesTest.class})
 /**
  * @author Donald G. Dunne
  */

@@ -392,7 +392,7 @@ public class AtsReviewServiceImpl implements IAtsReviewService {
       atsApi.getActionService().initializeNewStateMachine(peerRev, null, createdDate, createdBy, workDefinition,
          changes);
 
-      if (teamWf != null && againstState != null) {
+      if (teamWf != null && Strings.isValid(againstState)) {
          changes.setSoleAttributeValue(peerRev, AtsAttributeTypes.RelatedToState, againstState);
       }
 

@@ -66,6 +66,9 @@ public class XWidgetHtmlWidgetFactory {
          renderButton(html, label);
       } else if (widgetName.contains("WorkingBranch") || widgetName.contains("CommitManager")) {
          renderNotImplemented(html, label);
+      } else if (widgetName.startsWith("XTaskEst") && widgetName.endsWith("Widget")) {
+         String defaultLabel = widgetName.contains("Sibling") ? "Sibling Workflows" : "Task Estimating Manager";
+         renderNotImplemented(html, Strings.isValid(label) ? label : defaultLabel);
       } else {
          // Default fallback: label + bold value
          renderDefault(html, label, allValues);
@@ -179,7 +182,7 @@ public class XWidgetHtmlWidgetFactory {
    private static void renderNotImplemented(StringBuilder html, String label) {
       html.append("<span class=\"wfe-default\">");
       html.append("<b>").append(esc(label)).append(":</b> ");
-      html.append("<em style=\"color:#999\">&lt;not implemented yet&gt;</em>");
+      html.append("<em style=\"color:#999\">&lt;not implemented&gt;</em>");
       html.append("</span>");
    }
 

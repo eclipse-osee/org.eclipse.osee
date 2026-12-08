@@ -56,6 +56,7 @@ import org.eclipse.osee.framework.ui.plugin.util.ArrayTreeContentProvider;
 import org.eclipse.osee.framework.ui.skynet.util.StringNameComparator;
 import org.eclipse.osee.framework.ui.skynet.widgets.dialog.FilteredTreeDialog;
 import org.eclipse.osee.framework.ui.skynet.widgets.xx.XXLabelValueWidget;
+import org.eclipse.osee.framework.ui.swt.ALayout;
 import org.eclipse.osee.framework.ui.swt.Displays;
 import org.eclipse.osee.framework.ui.swt.Widgets;
 import org.eclipse.swt.SWT;
@@ -102,14 +103,17 @@ public abstract class XXAbstractAttachmentArtWidget extends XXLabelValueWidget {
    @Override
    protected void createControls(Composite parent, int horizontalSpan) {
       super.createControls(parent, horizontalSpan);
-      this.parent = parent;
+      this.parent = getComp();
+      this.parent.setLayout(ALayout.getZeroMarginLayout(7, false));
       editor = WorkflowEditor.getWorkflowEditor(xxWid.getWorkItem());
       if (editor != null) {
-         selectHyperlink = editor.getToolkit().createHyperlink(parent, SELECT, SWT.NONE);
+         selectHyperlink = editor.getToolkit().createHyperlink(this.parent, SELECT, SWT.NONE);
          selectHyperlink.setToolTipText("Select to add/replace attachment");
-         addListener(parent, editor);
+         addListener(this.parent, editor);
       }
       refresh();
+      moveValueToEndOfRow();
+      reflowAttachmentControls();
    }
 
    //////////////////////////////////////////
@@ -121,15 +125,17 @@ public abstract class XXAbstractAttachmentArtWidget extends XXLabelValueWidget {
       if (Widgets.isAccessible(parent)) {
          Pair<Artifact, RelationLink> entry = getSelectedAttachment();
          Artifact attachmentArt = entry.getFirst();
+         boolean controlsChanged = false;
          if (attachmentArt != null) {
+            setSelected(getAttachmentDisplay(attachmentArt), false);
             if (!Widgets.isAccessible(readHyperlink)) {
-               setSelected(attachmentArt.toString(), false);
                if (editor != null) {
                   readHyperlink = WfeAttachmentsComposite.createReadHyperlink(
                      (AbstractWorkflowArtifact) xxWid.getWorkItem(), attachmentArt, parent, editor, "Read");
                   editHyperlink = WfeAttachmentsComposite.createEditHyperlink(attachmentArt, parent, editor);
                   deleteHyperlink = WfeAttachmentsComposite.createDeleteHyperlink(
                      (AbstractWorkflowArtifact) xxWid.getWorkItem(), attachmentArt, entry.getSecond(), parent, editor);
+                  controlsChanged = true;
                }
             }
          } else {
@@ -137,9 +143,35 @@ public abstract class XXAbstractAttachmentArtWidget extends XXLabelValueWidget {
                readHyperlink.dispose();
                editHyperlink.dispose();
                deleteHyperlink.dispose();
+               controlsChanged = true;
             }
             setSelected("", false);
          }
+         super.refresh();
+         if (controlsChanged) {
+            moveValueToEndOfRow();
+            reflowAttachmentControls();
+         }
+      }
+   }
+
+   private String getAttachmentDisplay(Artifact attachment) {
+      return String.format("File Extension [%s] - Name [%s]",
+         attachment.getSoleAttributeValue(CoreAttributeTypes.Extension, "unk"), attachment.getName());
+   }
+
+   private void moveValueToEndOfRow() {
+      if (Widgets.isAccessible(valueWidget)) {
+         valueWidget.moveBelow(null);
+      }
+   }
+
+   private void reflowAttachmentControls() {
+      if (Widgets.isAccessible(parent)) {
+         parent.layout(true, true);
+      }
+      if (getManagedForm() != null && Widgets.isAccessible(getManagedForm().getForm())) {
+         getManagedForm().reflow(true);
       }
    }
 

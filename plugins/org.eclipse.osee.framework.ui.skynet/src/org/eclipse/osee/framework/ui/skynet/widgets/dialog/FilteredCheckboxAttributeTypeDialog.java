@@ -17,6 +17,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
+import org.eclipse.jface.dialogs.IDialogConstants;
 import org.eclipse.jface.viewers.ILabelProvider;
 import org.eclipse.jface.viewers.ITreeContentProvider;
 import org.eclipse.osee.framework.core.data.AttributeTypeToken;
@@ -25,8 +26,11 @@ import org.eclipse.osee.framework.logging.OseeLevel;
 import org.eclipse.osee.framework.logging.OseeLog;
 import org.eclipse.osee.framework.skynet.core.attribute.AttributeTypeManager;
 import org.eclipse.osee.framework.ui.plugin.util.ArrayTreeContentProvider;
+import org.eclipse.osee.framework.ui.skynet.artifact.editor.tab.art.AttributeTypeLabelProvider;
 import org.eclipse.osee.framework.ui.skynet.internal.Activator;
 import org.eclipse.osee.framework.ui.skynet.util.AttributeTypeNameComparator;
+import org.eclipse.swt.graphics.Point;
+import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 
@@ -53,14 +57,23 @@ public class FilteredCheckboxAttributeTypeDialog extends FilteredCheckboxTreeDia
       this.selectables.addAll(selectable);
    }
 
-   @SuppressWarnings("ModifyingCollectionWithItself")
    public FilteredCheckboxAttributeTypeDialog(String title, String message, Collection<? extends AttributeTypeToken> selectable, ITreeContentProvider contentProvider, ILabelProvider labelProvider) {
       super(title, message, contentProvider, labelProvider, new AttributeTypeNameComparator());
-      this.selectables.addAll(selectables);
+      this.selectables.addAll(selectable);
    }
 
    public FilteredCheckboxAttributeTypeDialog(String title, Collection<? extends AttributeTypeToken> selectable) {
       this(title, title, selectable, new AttributeTypeLabelProvider());
+   }
+
+   @Override
+   protected Point getInitialSize() {
+      Point size = super.getInitialSize();
+      return new Point(getNormalDialogWidth(), size.y);
+   }
+
+   private int getNormalDialogWidth() {
+      return convertHorizontalDLUsToPixels(IDialogConstants.MINIMUM_MESSAGE_AREA_WIDTH);
    }
 
    @Override
@@ -78,6 +91,13 @@ public class FilteredCheckboxAttributeTypeDialog extends FilteredCheckboxTreeDia
    @Override
    protected Control createDialogArea(Composite container) {
       Control comp = super.createDialogArea(container);
+      int normalDialogWidth = getNormalDialogWidth();
+      GridData filteredTreeLayoutData = new GridData(GridData.FILL_BOTH);
+      filteredTreeLayoutData.widthHint = normalDialogWidth;
+      getTreeViewer().setLayoutData(filteredTreeLayoutData);
+      if (getTreeViewer().getViewer().getTree().getLayoutData() instanceof GridData treeLayoutData) {
+         treeLayoutData.widthHint = normalDialogWidth;
+      }
       try {
          getTreeViewer().getViewer().setInput(selectables);
       } catch (Exception ex) {

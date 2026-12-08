@@ -799,6 +799,12 @@ public class WorkflowEditor extends AbstractArtifactEditor implements EditorData
       }
    }
 
+   public void openTaskTab() {
+      if (taskTab != null) {
+         setActivePage(taskTab.getIndex());
+      }
+   }
+
    public WfeBitTab getBitTab() {
       return bitTab;
    }

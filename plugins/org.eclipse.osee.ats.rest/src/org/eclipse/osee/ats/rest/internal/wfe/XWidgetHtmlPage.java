@@ -13,15 +13,23 @@
 package org.eclipse.osee.ats.rest.internal.wfe;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Level;
 import org.eclipse.osee.ats.api.AtsApi;
 import org.eclipse.osee.ats.api.IAtsWorkItem;
 import org.eclipse.osee.ats.api.data.AtsAttributeTypes;
+import org.eclipse.osee.ats.api.review.IAtsPeerReviewRoleManager;
+import org.eclipse.osee.ats.api.review.IAtsPeerToPeerReview;
+import org.eclipse.osee.ats.api.review.ReviewDefectItem;
+import org.eclipse.osee.ats.api.review.UserRole;
+import org.eclipse.osee.ats.api.user.AtsUser;
 import org.eclipse.osee.ats.api.workflow.IAtsTeamWorkflow;
 import org.eclipse.osee.framework.core.data.AttributeTypeToken;
 import org.eclipse.osee.framework.jdk.core.util.Strings;
+import org.eclipse.osee.framework.logging.OseeLog;
 
 /**
  * Generates a complete HTML page for a workflow, resembling the WfeWorkflowSection in the Workflow Editor. Uses
@@ -70,6 +78,8 @@ public class XWidgetHtmlPage {
          html.append("</div>\n");
       }
 
+      html.append(renderPeerReviewDetails());
+
       // States
       html.append("<div class=\"wfe-states\">\n");
       html.append(renderer.renderStates());
@@ -78,6 +88,93 @@ public class XWidgetHtmlPage {
       html.append("</div>\n");
       html.append("</body></html>");
       return html.toString();
+   }
+
+   private String renderPeerReviewDetails() {
+      if (!(workItem instanceof IAtsPeerToPeerReview)) {
+         return "";
+      }
+      IAtsPeerToPeerReview peerReview = (IAtsPeerToPeerReview) workItem;
+      StringBuilder html = new StringBuilder();
+      html.append("<div class=\"wfe-review-details\">\n");
+      try {
+         html.append(renderPeerRoles(peerReview));
+         html.append(renderDefects(peerReview));
+      } catch (Exception ex) {
+         OseeLog.log(XWidgetHtmlPage.class, Level.SEVERE, "Error rendering peer review details", ex);
+         html.append("<p>Unable to render peer review details; see server log.</p>\n");
+      }
+      html.append("</div>\n");
+      return html.toString();
+   }
+
+   private String renderPeerRoles(IAtsPeerToPeerReview peerReview) {
+      StringBuilder html = new StringBuilder();
+      html.append("<h3>Peer Roles</h3>\n");
+      html.append("<table class=\"wfe-review-table\"><thead><tr>");
+      html.append("<th>Role</th><th>User</th><th>Hours</th><th>Completed</th>");
+      html.append("</tr></thead><tbody>\n");
+      IAtsPeerReviewRoleManager roleManager = peerReview.getRoleManager();
+      List<UserRole> roles = roleManager.getUserRoles();
+      if (roles.isEmpty()) {
+         html.append("<tr><td colspan=\"4\">No peer roles assigned.</td></tr>\n");
+      } else {
+         for (UserRole userRole : roles) {
+            AtsUser user = atsApi.getUserService().getUserByUserId(userRole.getUserId());
+            String userName = user == null ? userRole.getUserId() : user.getName();
+            String roleName = userRole.getRole() == null ? "" : userRole.getRole().getName();
+            String hours = userRole.getHoursSpent() == null ? "" : userRole.getHoursSpent().toString();
+            html.append("<tr><td>").append(esc(roleName)).append("</td><td>").append(esc(userName));
+            html.append("</td><td>").append(esc(hours)).append("</td><td>");
+            html.append(userRole.isCompleted() ? "Yes" : "No");
+            html.append("</td></tr>\n");
+         }
+      }
+      html.append("</tbody></table>\n");
+      return html.toString();
+   }
+
+   private String renderDefects(IAtsPeerToPeerReview peerReview) {
+      StringBuilder html = new StringBuilder();
+      html.append("<h3>Defects</h3>\n");
+      html.append("<table class=\"wfe-review-table\"><thead><tr>");
+      html.append("<th>Severity</th><th>Disposition</th><th>Activity</th><th>User</th><th>Date</th>");
+      html.append("<th>Description</th><th>Location</th><th>Resolution</th><th>Closed</th>");
+      html.append("</tr></thead><tbody>\n");
+      Collection<ReviewDefectItem> defects = peerReview.getDefectManager().getDefectItems();
+      if (defects.isEmpty()) {
+         html.append("<tr><td colspan=\"9\">No defects.</td></tr>\n");
+      } else {
+         for (ReviewDefectItem defect : defects) {
+            html.append("<tr><td>").append(esc(enumName(defect.getSeverity()))).append("</td><td>");
+            html.append(esc(enumName(defect.getDisposition()))).append("</td><td>");
+            html.append(esc(enumName(defect.getInjectionActivity()))).append("</td><td>");
+            html.append(esc(getUserName(defect.getUserId()))).append("</td><td>");
+            html.append(esc(defect.getDate() == null ? "" : defect.getDate("MM/dd/yyyy HH:mm"))).append("</td><td>");
+            html.append(esc(defect.getDescription())).append("</td><td>");
+            html.append(esc(defect.getLocation())).append("</td><td>");
+            html.append(esc(defect.getResolution())).append("</td><td>");
+            html.append(defect.isClosed() ? "Yes" : "No");
+            html.append("</td></tr>\n");
+         }
+      }
+      html.append("</tbody></table>\n");
+      return html.toString();
+   }
+
+   /**
+    * Defect enums have defaults but public setters, so null is possible from stored XML.
+    */
+   private static String enumName(Enum<?> value) {
+      return value == null ? "" : value.name();
+   }
+
+   private String getUserName(String userId) {
+      if (Strings.isInvalid(userId)) {
+         return "";
+      }
+      AtsUser user = atsApi.getUserService().getUserByUserId(userId);
+      return user == null ? userId : user.getName();
    }
 
    /**
@@ -270,6 +367,12 @@ public class XWidgetHtmlPage {
          ".wfe-header-table td { padding: 4px 10px; }\n" + //
          ".wfe-header-table b { color: #0d47a1; }\n" + //
          ".wfe-header-widgets { padding: 8px 16px; border-bottom: 1px solid #e0e0e0; }\n" + //
+         ".wfe-review-details { padding: 8px 16px; border-bottom: 1px solid #e0e0e0; }\n" + //
+         ".wfe-review-details h3 { margin: 8px 0 4px; color: #0d47a1; }\n" + //
+         ".wfe-review-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }\n" + //
+         ".wfe-review-table th, .wfe-review-table td { border: 1px solid #d0d7de; padding: 4px 8px; text-align: left; vertical-align: top; }\n" + //
+         ".wfe-review-table th { background: #f1f8fe; }\n" + //
+         ".wfe-peer-roles-reference { font-style: italic; color: #555; }\n" + //
          ".wfe-states { padding: 8px 16px; }\n" + //
          ".wfe-state { margin-bottom: 8px; border: 1px solid #90caf9; border-radius: 4px; }\n" + //
          ".wfe-state-current { border-color: #1565c0; }\n" + //

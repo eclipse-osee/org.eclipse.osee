@@ -13,7 +13,6 @@
 
 package org.eclipse.osee.ats.ide.workflow.review;
 
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;
@@ -22,6 +21,7 @@ import org.eclipse.osee.ats.api.review.ReviewFormalType;
 import org.eclipse.osee.ats.api.team.IAtsTeamDefinition;
 import org.eclipse.osee.ats.api.workdef.model.ReviewBlockType;
 import org.eclipse.osee.ats.ide.actions.newaction.NewActionUtil;
+import org.eclipse.osee.framework.core.widget.XOption;
 import org.eclipse.osee.framework.jdk.core.type.Pair;
 import org.eclipse.osee.framework.jdk.core.util.Strings;
 import org.eclipse.osee.framework.ui.plugin.util.AWorkbench;
@@ -33,10 +33,14 @@ import org.eclipse.osee.framework.ui.skynet.widgets.dialog.EntryDialog;
 import org.eclipse.osee.framework.ui.skynet.widgets.xx.XXStringsWidget;
 import org.eclipse.osee.framework.ui.skynet.widgets.xx.util.listen.XModifiedListener;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.events.SelectionAdapter;
+import org.eclipse.swt.events.SelectionEvent;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
+import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
+import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Text;
 
 /**
@@ -50,8 +54,7 @@ public class NewPeerReviewDialog extends EntryDialog implements IsEnabled {
    private final String defaultRelatedToState;
    private final Collection<IAtsActionableItem> ais;
    private CheckBoxStateFilteredTreeViewer<IAtsActionableItem> treeViewer;
-   private XXStringsWidget relatedToStateCombo;
-   private XXStringsWidget blockingTypeCombo;
+   private XXStringsWidget relatedToStateWidget;
 
    public NewPeerReviewDialog(String dialogTitle, String dialogMessage, Collection<String> relatedToStates, String defaultRelatedToState, Collection<IAtsActionableItem> ais) {
       super(dialogTitle, dialogMessage);
@@ -64,19 +67,19 @@ public class NewPeerReviewDialog extends EntryDialog implements IsEnabled {
    @Override
    protected void createExtendedArea(Composite parent) {
 
-      Composite comboComp = new Composite(parent, SWT.NONE);
-      comboComp.setLayout(new GridLayout(6, false));
+      Composite selectionComp = new Composite(parent, SWT.NONE);
+      selectionComp.setLayout(new GridLayout(1, false));
       GridData gd = new GridData(GridData.GRAB_HORIZONTAL | GridData.GRAB_VERTICAL);
       gd.widthHint = 750;
       gd.horizontalSpan = 2;
-      comboComp.setLayoutData(gd);
+      selectionComp.setLayoutData(gd);
 
-      createReviewTypeCombo(comboComp);
+      createReviewTypeRadios(selectionComp);
       if (!isStandaloneReview()) {
-         createRelatedToCombo(comboComp);
-         createBlockingTypeCombo(comboComp);
+         createRelatedToCombo(selectionComp);
+         createBlockingTypeRadios(selectionComp);
       } else {
-         createAisSelection(parent);
+         createAisSelection(selectionComp);
       }
    }
 
@@ -110,58 +113,74 @@ public class NewPeerReviewDialog extends EntryDialog implements IsEnabled {
       return selected;
    }
 
-   private void createReviewTypeCombo(Composite parent) {
-      final XXStringsWidget combo = new XXStringsWidget("Review Type");
-      combo.setFillHorizontally(true);
-      combo.setSelectable(Arrays.asList(ReviewFormalType.InFormal.name(), ReviewFormalType.Formal.name()));
-      combo.createWidgets(parent, 2);
-
-      XModifiedListener listener = new XModifiedListener() {
-
-         @Override
-         public void widgetModified(XWidget widget) {
-            reviewFormalType = combo.getSelectedFirst();
-            handleModified();
-         }
-      };
-      combo.addXModifiedListener(listener);
+   private void createReviewTypeRadios(Composite parent) {
+      Composite row = new Composite(parent, SWT.NONE);
+      row.setLayout(new GridLayout(3, false));
+      new Label(row, SWT.NONE).setText("Review Type:");
+      createReviewTypeRadio(row, ReviewFormalType.InFormal);
+      createReviewTypeRadio(row, ReviewFormalType.Formal);
    }
 
-   private void createBlockingTypeCombo(Composite parent) {
-      blockingTypeCombo = new XXStringsWidget("Blocking Type");
-      blockingTypeCombo.setFillHorizontally(true);
-      blockingTypeCombo.setSelectable(Arrays.asList(ReviewBlockType.Commit.name(), ReviewBlockType.Transition.name()));
-      blockingTypeCombo.createWidgets(parent, 2);
-
-      XModifiedListener listener = new XModifiedListener() {
-
+   private void createReviewTypeRadio(Composite parent, ReviewFormalType type) {
+      Button button = new Button(parent, SWT.RADIO);
+      button.setText(type.name());
+      button.addSelectionListener(new SelectionAdapter() {
          @Override
-         public void widgetModified(XWidget widget) {
-            blockingType = blockingTypeCombo.getSelectedFirst();
-            handleModified();
+         public void widgetSelected(SelectionEvent event) {
+            if (button.getSelection()) {
+               reviewFormalType = type.name();
+               handleModified();
+            }
          }
-      };
-      blockingTypeCombo.addXModifiedListener(listener);
+      });
+   }
+
+   private void createBlockingTypeRadios(Composite parent) {
+      Composite row = new Composite(parent, SWT.NONE);
+      row.setLayout(new GridLayout(4, false));
+      new Label(row, SWT.NONE).setText("Blocking Type:");
+      Button noneButton = createBlockingTypeRadio(row, "", "None");
+      noneButton.setSelection(true);
+      createBlockingTypeRadio(row, ReviewBlockType.Transition.name(), ReviewBlockType.Transition.name());
+      createBlockingTypeRadio(row, ReviewBlockType.Commit.name(), ReviewBlockType.Commit.name());
+   }
+
+   private Button createBlockingTypeRadio(Composite parent, String type, String label) {
+      Button button = new Button(parent, SWT.RADIO);
+      button.setText(label);
+      button.addSelectionListener(new SelectionAdapter() {
+         @Override
+         public void widgetSelected(SelectionEvent event) {
+            if (button.getSelection()) {
+               blockingType = type;
+               handleModified();
+            }
+         }
+      });
+      return button;
    }
 
    private void createRelatedToCombo(Composite parent) {
-      relatedToStateCombo = new XXStringsWidget("Related to State");
-      relatedToStateCombo.setFillHorizontally(true);
-      relatedToStateCombo.setSelectable(relatedToStates);
+      relatedToStateWidget = new XXStringsWidget("Related to State");
+      relatedToStateWidget.setFillHorizontally(true);
+      relatedToStateWidget.setSelectable(relatedToStates);
+      relatedToStateWidget.set(XOption.CLEAR);
+      relatedToStateWidget.createWidgets(parent, 1);
       if (Strings.isValid(defaultRelatedToState)) {
-         relatedToStateCombo.setSelectable(Arrays.asList(defaultRelatedToState));
+         relatedToStateWidget.setSelected(defaultRelatedToState, false);
+         relatedToState = defaultRelatedToState;
+         relatedToStateWidget.refresh();
       }
-      relatedToStateCombo.createWidgets(parent, 2);
 
       XModifiedListener listener = new XModifiedListener() {
 
          @Override
          public void widgetModified(XWidget widget) {
-            relatedToState = relatedToStateCombo.getSelectedFirst();
+            relatedToState = relatedToStateWidget.getSelectedFirst();
             handleModified();
          }
       };
-      relatedToStateCombo.addXModifiedListener(listener);
+      relatedToStateWidget.addXModifiedListener(listener);
    }
 
    @Override
@@ -216,7 +235,7 @@ public class NewPeerReviewDialog extends EntryDialog implements IsEnabled {
    }
 
    public String getSelectedState() {
-      return relatedToStateCombo.getSelectedFirst();
+      return relatedToStateWidget.getSelectedFirst();
    }
 
    @Override

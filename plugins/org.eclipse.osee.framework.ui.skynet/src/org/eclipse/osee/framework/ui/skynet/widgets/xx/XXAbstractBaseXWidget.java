@@ -731,9 +731,10 @@ public abstract class XXAbstractBaseXWidget<T> extends XWidget implements ISelec
     * SWT contract - READ BEFORE CHANGING SIZING OR PAINT BEHAVIOR:
     * <ul>
     * <li><b>Short-circuit unchanged values.</b> The editor intentionally calls every widget's {@code refresh()} because
-    * one value may affect a derived widget. No SWT text or layout operation occurs when the displayed value is equal.</li>
-    * <li><b>Allow real changes to resize.</b> After {@code setText}, call {@link #relayoutForValueChange()} once. Even a
-    * non-fill control's preferred width can change, so every actual value change gets the targeted ancestor-chain
+    * one value may affect a derived widget. No SWT text or layout operation occurs when the displayed value is
+    * equal.</li>
+    * <li><b>Allow real changes to resize.</b> After {@code setText}, call {@link #relayoutForValueChange()} once. Even
+    * a non-fill control's preferred width can change, so every actual value change gets the targeted ancestor-chain
     * layout.</li>
     * <li><b>Never force synchronous paint.</b> Do not add {@code update()}; it defeats SWT paint coalescing. A prior
     * implementation also performed a blanket grandparent layout per changed widget. Removing both measurably improved
@@ -791,7 +792,8 @@ public abstract class XXAbstractBaseXWidget<T> extends XWidget implements ISelec
    private void relayoutForValueChange(Control changedControl) {
       debugLifecycle("relayoutForValueChange", "control=%s fillHorizontal=%s fillVertical=%s",
          changedControl.getClass().getSimpleName(), isFillHorizontally(), isFillVertically());
-      if (Widgets.isAccessible(changedControl) && Widgets.isAccessible(comp) && Widgets.isAccessible(comp.getParent())) {
+      if (Widgets.isAccessible(changedControl) && Widgets.isAccessible(comp) && Widgets.isAccessible(
+         comp.getParent())) {
          comp.getParent().layout(new Control[] {changedControl});
       }
       if (isInForm() && isFormReady()) {
@@ -1438,6 +1440,10 @@ public abstract class XXAbstractBaseXWidget<T> extends XWidget implements ISelec
          } else {
             toolTip = READ_ONLY;
          }
+      }
+      if (getAttributeType().isValid()) {
+         String attrTypeName = getAttributeType().getName();
+         toolTip = Strings.isValid(toolTip) ? toolTip + "\n\n" + attrTypeName : attrTypeName;
       }
       setLabelToolTip(toolTip);
       setValueToolTip(toolTip);

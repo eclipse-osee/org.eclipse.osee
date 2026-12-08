@@ -25,6 +25,8 @@ import org.eclipse.core.runtime.Status;
 import org.eclipse.core.runtime.jobs.IJobChangeEvent;
 import org.eclipse.core.runtime.jobs.Job;
 import org.eclipse.core.runtime.jobs.JobChangeAdapter;
+import org.eclipse.jface.action.Action;
+import org.eclipse.jface.action.IToolBarManager;
 import org.eclipse.osee.ats.api.AtsApi;
 import org.eclipse.osee.ats.api.IAtsWorkItem;
 import org.eclipse.osee.ats.api.data.AtsArtifactTypes;
@@ -43,6 +45,7 @@ import org.eclipse.osee.ats.ide.workflow.AbstractWorkflowArtifact;
 import org.eclipse.osee.ats.ide.world.IWorldViewerEventHandler;
 import org.eclipse.osee.framework.core.operation.IOperation;
 import org.eclipse.osee.framework.core.operation.Operations;
+import org.eclipse.osee.framework.core.util.CoreImage;
 import org.eclipse.osee.framework.jdk.core.type.OseeCoreException;
 import org.eclipse.osee.framework.logging.OseeLevel;
 import org.eclipse.osee.framework.logging.OseeLog;
@@ -55,6 +58,7 @@ import org.eclipse.osee.framework.ui.skynet.widgets.xx.util.XWidgetUtility;
 import org.eclipse.osee.framework.ui.swt.ALayout;
 import org.eclipse.osee.framework.ui.swt.Displays;
 import org.eclipse.osee.framework.ui.swt.ExceptionComposite;
+import org.eclipse.osee.framework.ui.swt.ImageManager;
 import org.eclipse.osee.framework.ui.swt.Widgets;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.GridData;
@@ -84,6 +88,20 @@ public class WfeWorkFlowTab extends WfeAbstractTab implements IWorldViewerEventH
       this.editor = editor;
       this.awa = awa;
       atsApi = AtsApiService.get();
+   }
+
+   @Override
+   public void addRefreshAction(IToolBarManager toolBarMgr) {
+      Action expandAllAction = new Action("Expand All") {
+         @Override
+         public void run() {
+            expandAllStates();
+         }
+      };
+      expandAllAction.setImageDescriptor(ImageManager.getImageDescriptor(CoreImage.EXPAND_ALL));
+      expandAllAction.setToolTipText("Expand all workflow states");
+      toolBarMgr.add(expandAllAction);
+      super.addRefreshAction(toolBarMgr);
    }
 
    @Override
@@ -417,6 +435,10 @@ public class WfeWorkFlowTab extends WfeAbstractTab implements IWorldViewerEventH
       boolean expansionChanged = false;
       for (WfeWorkflowSection wfeSection : stateSections) {
          if (!Widgets.isAccessible(wfeSection.getMainComp())) {
+            if (wfeSection.isPinned() || wfeSection.isCurrentState()) {
+               wfeSection.expand();
+               expansionChanged = true;
+            }
             continue;
          }
          if (wfeSection.isPinned()) {
@@ -430,6 +452,25 @@ public class WfeWorkFlowTab extends WfeAbstractTab implements IWorldViewerEventH
       // whole workflow body and is the primary cause of the save flicker. See docs/ai/ide/ide-swt-layouts.md.
       if (expansionChanged && Widgets.isAccessible(bodyComp)) {
          bodyComp.layout(true);
+      }
+   }
+
+   private void expandAllStates() {
+      boolean expansionChanged = false;
+      for (WfeWorkflowSection section : stateSections) {
+         // A disposed Section can't be expanded; expand() would call setExpanded on it and throw
+         if (!Widgets.isAccessible(section.getSection())) {
+            continue;
+         }
+         // Collapsed, or never built (state sections are created lazily on first expand)
+         if (!section.getSection().isExpanded() || !Widgets.isAccessible(section.getMainComp())) {
+            section.expand();
+            expansionChanged = true;
+         }
+      }
+      if (expansionChanged && Widgets.isAccessible(bodyComp)) {
+         bodyComp.layout(true);
+         managedForm.reflow(true);
       }
    }
 

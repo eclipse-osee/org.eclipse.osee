@@ -83,7 +83,7 @@ public final class AtsActionUiEndpointImpl implements AtsActionUiEndpointApi {
    @Path("{id}/workflow")
    @GET
    @Produces(MediaType.TEXT_HTML)
-   public String getWorkflow(@PathParam("id") String id) {
+   public String getWorkflowHtml(@PathParam("id") String id) {
       IAtsWorkItem workItem = atsApi.getWorkItemService().getWorkItemByAnyId(id);
       if (workItem == null) {
          workItem = atsApi.getWorkItemService().getWorkItem(atsApi.getQueryService().getArtifactById(id));

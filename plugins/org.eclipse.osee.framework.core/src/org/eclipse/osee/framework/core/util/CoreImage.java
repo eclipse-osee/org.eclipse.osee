@@ -15,6 +15,7 @@ package org.eclipse.osee.framework.core.util;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+
 import org.eclipse.osee.framework.core.enums.OseeImage;
 
 /**
@@ -159,6 +160,7 @@ public class CoreImage extends OseeImage {
    public static final CoreImage LOCKED_KEY = new CoreImage("lockkey.gif");
    public static final CoreImage LOCKED_NO_ACCESS = new CoreImage("red_lock.gif");
    public static final CoreImage LOCKED_WITH_ACCESS = new CoreImage("green_lock.gif");
+   public static final CoreImage LOCKED_READ_ONLY = new CoreImage("yellow_lock.gif");
    public static final CoreImage LOCK_DETAILS = new CoreImage("lock_details.gif");
    public static final CoreImage LOCK_LOCKED = new CoreImage("lock_locked.gif");
    public static final CoreImage LOCK_OVERLAY = new CoreImage("lock_overlay.gif");
