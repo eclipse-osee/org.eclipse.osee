@@ -38,7 +38,6 @@ import org.eclipse.osee.framework.ui.plugin.PluginUiImage;
 import org.eclipse.osee.framework.ui.plugin.xnavigate.XNavItemCat;
 import org.eclipse.osee.framework.ui.plugin.xnavigate.XNavigateComposite.TableLoadOption;
 import org.eclipse.osee.framework.ui.plugin.xnavigate.XNavigateItemAction;
-import org.eclipse.osee.framework.ui.skynet.results.XResultDataUI;
 import org.eclipse.osee.framework.ui.swt.Displays;
 
 /**
@@ -87,7 +86,8 @@ public class CreateXWidgetExampleAction extends XNavigateItemAction {
          }
          NewActionData newActionData = atsApi.getActionService().createAction(data);
          if (newActionData.getRd().isErrors()) {
-            XResultDataUI.report(newActionData.getRd(), opName);
+            // Error already reported; don't open a workflow that was not created
+            return;
          }
 
          AtsEditors.openATSAction(newActionData.getActResult().getAtsTeamWfs().iterator().next().getStoreObject(),
