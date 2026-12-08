@@ -38,6 +38,7 @@ import org.eclipse.osee.ats.api.task.track.TaskTrackingData;
 import org.eclipse.osee.ats.api.util.RecentlyVisitedItems;
 import org.eclipse.osee.ats.api.workdef.model.web.WorkflowData;
 import org.eclipse.osee.ats.api.workflow.cr.bit.model.BuildImpactDatas;
+import org.eclipse.osee.ats.api.workflow.clone.DuplicateWorkflowData;
 import org.eclipse.osee.ats.api.workflow.journal.JournalData;
 import org.eclipse.osee.ats.api.workflow.transition.TransitionData;
 import org.eclipse.osee.ats.api.workflow.transition.TransitionResults;
@@ -177,6 +178,12 @@ public interface AtsActionEndpointApi {
    @Consumes(MediaType.APPLICATION_JSON)
    @Produces(MediaType.APPLICATION_JSON)
    public NewActionDataMulti createActions(NewActionDataMulti newActionDatas);
+
+   @Path("duplicateAsIs")
+   @POST
+   @Consumes(MediaType.APPLICATION_JSON)
+   @Produces(MediaType.APPLICATION_JSON)
+   DuplicateWorkflowData duplicateWorkflowAsIs(DuplicateWorkflowData data);
 
    @Path("branch")
    @POST

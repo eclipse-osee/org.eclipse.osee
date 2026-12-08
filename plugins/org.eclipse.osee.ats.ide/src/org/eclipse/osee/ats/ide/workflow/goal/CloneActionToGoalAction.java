@@ -14,14 +14,11 @@
 package org.eclipse.osee.ats.ide.workflow.goal;
 
 import java.util.Collection;
-import java.util.List;
 import org.eclipse.jface.action.Action;
 import org.eclipse.jface.resource.ImageDescriptor;
 import org.eclipse.osee.ats.api.data.AtsArtifactTypes;
-import org.eclipse.osee.ats.api.util.IAtsChangeSet;
-import org.eclipse.osee.ats.api.workflow.IAtsGoal;
+import org.eclipse.osee.ats.api.workflow.NewActionMemberData;
 import org.eclipse.osee.ats.api.workflow.IAtsTeamWorkflow;
-import org.eclipse.osee.ats.core.workflow.util.IDuplicateWorkflowListener;
 import org.eclipse.osee.ats.ide.actions.ISelectedAtsArtifacts;
 import org.eclipse.osee.ats.ide.editor.tab.members.IMemberProvider;
 import org.eclipse.osee.ats.ide.internal.Activator;
@@ -77,29 +74,17 @@ public class CloneActionToGoalAction extends Action {
          }
          teamWf = (IAtsTeamWorkflow) dropTarget;
 
-         CloneWorkflowAction cloneAction = new CloneWorkflowAction(teamWf, new IDuplicateWorkflowListener() {
-
-            @Override
-            public IAtsGoal addToGoal(IAtsTeamWorkflow teamWf, IAtsChangeSet changes) {
-               IAtsGoal goal = null;
-
-               List<Artifact> related = collectorArt.getRelatedArtifacts(memberProvider.getMemberRelationTypeSide());
-               if (!related.contains(teamWf.getStoreObject())) {
-                  changes.relate(collectorArt, memberProvider.getMemberRelationTypeSide(), teamWf.getStoreObject());
-               }
-               collectorArt.setRelationOrder(memberProvider.getMemberRelationTypeSide(), dropTarget, false,
-                  AtsApiService.get().getQueryServiceIde().getArtifact(teamWf));
-               if (collectorArt.isOfType(AtsArtifactTypes.Goal)) {
-                  AtsApiService.get().getGoalMembersCache().decache((GoalArtifact) collectorArt);
-               }
-               changes.add(collectorArt);
-
-               return goal;
-            }
-
-         });
+         NewActionMemberData memberData = new NewActionMemberData();
+         memberData.setMemberArt(collectorArt.getArtifactId());
+         memberData.setDropTargetArt(dropTarget.getArtifactId());
+         memberData.setRelationType(memberProvider.getMemberRelationTypeSide().getRelationType());
+         memberData.setRelationSide(memberProvider.getMemberRelationTypeSide().getSide());
+         CloneWorkflowAction cloneAction = new CloneWorkflowAction(teamWf, memberData);
 
          cloneAction.run();
+         if (collectorArt.isOfType(AtsArtifactTypes.Goal)) {
+            AtsApiService.get().getGoalMembersCache().decache((GoalArtifact) collectorArt);
+         }
 
       } catch (OseeCoreException ex) {
          OseeLog.log(Activator.class, OseeLevel.SEVERE_POPUP, ex);

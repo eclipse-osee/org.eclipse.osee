@@ -13,8 +13,14 @@
 
 package org.eclipse.osee.ats.ide.workflow.duplicate;
 
+import org.eclipse.osee.ats.api.data.AtsAttributeTypes;
+import org.eclipse.osee.ats.api.workflow.IAtsTeamWorkflow;
 import org.eclipse.osee.ats.core.demo.DemoUtil;
+import org.eclipse.osee.ats.ide.internal.AtsApiService;
+import org.eclipse.osee.framework.core.data.ArtifactToken;
+import org.eclipse.osee.framework.core.enums.CoreBranches;
 import org.eclipse.osee.framework.jdk.core.result.XResultData;
+import org.eclipse.osee.framework.jdk.core.util.Lib;
 import org.eclipse.osee.framework.ui.skynet.blam.BlamEditor;
 import org.eclipse.osee.framework.ui.skynet.blam.VariableMap;
 import org.eclipse.osee.framework.ui.skynet.blam.test.AbstractBlamTest;
@@ -30,21 +36,38 @@ public class DuplicateWorkflowBlamTest extends AbstractBlamTest {
 
    @Override
    protected void runDemoTest(BlamEditor editor, XResultData rd) throws Exception {
-      setSelected(DuplicateWorkflowBlam.TEAM_WORKFLOW, DemoUtil.getSawCodeCommittedWf().getStoreObject());
-      setSelected(DuplicateWorkflowBlam.DUPLICATE_METHOD, "my test value");
-      setSelected(DuplicateWorkflowBlam.DUPLICATE_TASKS, true);
-      setSelected(DuplicateWorkflowBlam.TITLE, "my test value");
+      String title = getClass().getSimpleName() + " - " + Lib.generateId();
+      IAtsTeamWorkflow source = DemoUtil.getSawCodeCommittedWf();
+      try {
+         setSelected(DuplicateWorkflowBlam.TEAM_WORKFLOW, source.getStoreObject());
+         setSelected(DuplicateWorkflowBlam.DUPLICATE_METHOD, DuplicateWorkflowBlam.DUPLICATE_WORKFLOW);
+         setSelected(DuplicateWorkflowBlam.DUPLICATE_TASKS, false);
+         setSelected(DuplicateWorkflowBlam.TITLE, title);
 
-      editor.executeBlam(rd);
+         editor.executeBlam(rd);
+         if (rd.isErrors()) {
+            return;
+         }
 
-      // Verify VariableMap
-      VariableMap varMap = editor.getOverviewPage().getVariableMap();
-      rd.assertNotNull(varMap.getValue(DuplicateWorkflowBlam.TEAM_WORKFLOW));
-      rd.assertNotNull(varMap.getValue(DuplicateWorkflowBlam.DUPLICATE_METHOD));
-      rd.assertNotNull(varMap.getValue(DuplicateWorkflowBlam.DUPLICATE_TASKS));
-      rd.assertNotNull(varMap.getValue(DuplicateWorkflowBlam.TITLE));
+         VariableMap varMap = editor.getOverviewPage().getVariableMap();
+         rd.assertNotNull(varMap.getValue(DuplicateWorkflowBlam.TEAM_WORKFLOW));
+         rd.assertNotNull(varMap.getValue(DuplicateWorkflowBlam.DUPLICATE_METHOD));
+         rd.assertNotNull(varMap.getValue(DuplicateWorkflowBlam.DUPLICATE_TASKS));
+         rd.assertNotNull(varMap.getValue(DuplicateWorkflowBlam.TITLE));
 
-      rd.warning("Future - Needs Operation Test");
+         ArtifactToken duplicateToken =
+            AtsApiService.get().getQueryService().getArtifactByNameOrSentinel(source.getArtifactType(), title);
+         if (duplicateToken.isInvalid()) {
+            rd.errorf("Duplicate workflow was not created: %s", title);
+            return;
+         }
+         IAtsTeamWorkflow duplicate = AtsApiService.get().getWorkItemService().getTeamWf(duplicateToken);
+         rd.assertEquals(AtsApiService.get().getAttributeResolver().getSoleAttributeValue(source,
+            AtsAttributeTypes.Description, ""), AtsApiService.get().getAttributeResolver().getSoleAttributeValue(
+               duplicate, AtsAttributeTypes.Description, ""));
+      } finally {
+         cleanupSimpleTest(getClass().getSimpleName(), CoreBranches.COMMON);
+      }
    }
 
 }
