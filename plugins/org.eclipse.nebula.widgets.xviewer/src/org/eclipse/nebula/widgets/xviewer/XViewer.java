@@ -55,6 +55,7 @@ import org.eclipse.nebula.widgets.xviewer.customize.SearchDataUI;
 import org.eclipse.nebula.widgets.xviewer.edit.XViewerEditAdapter;
 import org.eclipse.nebula.widgets.xviewer.util.Pair;
 import org.eclipse.nebula.widgets.xviewer.util.internal.HtmlUtil;
+import org.eclipse.nebula.widgets.xviewer.util.internal.XViewerHeaderToolTip;
 import org.eclipse.nebula.widgets.xviewer.util.internal.XViewerLib;
 import org.eclipse.nebula.widgets.xviewer.util.internal.XViewerLog;
 import org.eclipse.nebula.widgets.xviewer.util.internal.XViewerMenuDetectListener;
@@ -136,6 +137,8 @@ public class XViewer extends TreeViewer {
       super(tree);
       this.xViewerFactory = xViewerFactory;
       this.xViewerFactory.initialize();
+      // Workaround for SWT 3.130 hiding Windows header tooltips; no-op elsewhere
+      XViewerHeaderToolTip.install(tree);
       this.menuManager = new MenuManager();
       this.menuManager.setRemoveAllWhenShown(true);
       this.menuManager.createContextMenu(tree.getParent());

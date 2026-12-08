@@ -45,6 +45,10 @@ public class XViewerAtsCoreCodeXColumn extends XViewerAtsColumn implements IXVie
       this.atsApi = atsApi;
       setInheritParent(colToken.isInheritParent());
       setActionRollup(colToken.isActionRollup());
+      // Header tooltip shows the full attribute type name (namespace + name) instead of the ats.column id
+      if (colToken.getAttrType() != null && colToken.getAttrType().isValid()) {
+         setToolTip(colToken.getAttrType().getName());
+      }
    }
 
    /**
