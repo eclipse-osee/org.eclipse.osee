@@ -224,6 +224,10 @@ public abstract class AbstractWorkflowArtifact extends AbstractAtsArtifact imple
    public WorkDefinition getWorkDefinition() {
       try {
          WorkDefinition workDefinition = AtsApiService.get().getWorkDefinitionService().getWorkDefinition(this);
+         if (workDefinition == null && isDeleted()) {
+            // Deleted workflows (e.g. a reopened editor) have no WorkDef; the server would only answer 404
+            return null;
+         }
          if (workDefinition == null) {
             // Product-specific WorkDef builders can be present on the server but unavailable in this client runtime.
             // Resolve the workflow's WorkDef from the server rather than returning null to WFE callers.

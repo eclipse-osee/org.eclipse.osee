@@ -20,6 +20,7 @@ import javax.ws.rs.Path;
 import javax.ws.rs.PathParam;
 import javax.ws.rs.Produces;
 import javax.ws.rs.core.MediaType;
+import javax.ws.rs.core.Response.Status;
 import org.eclipse.osee.ats.api.AtsApi;
 import org.eclipse.osee.ats.api.IAtsWorkItem;
 import org.eclipse.osee.ats.api.data.AtsArtifactTypes;
@@ -29,6 +30,7 @@ import org.eclipse.osee.ats.api.workdef.model.WorkDefinition;
 import org.eclipse.osee.ats.api.workdef.model.WorkDefArtifactTypeContext;
 import org.eclipse.osee.framework.core.data.ArtifactId;
 import org.eclipse.osee.framework.jdk.core.result.XResultData;
+import org.eclipse.osee.jaxrs.OseeWebApplicationException;
 import org.eclipse.osee.orcs.OrcsApi;
 
 /**
@@ -89,7 +91,14 @@ public class AtsWorkDefEndpointImpl implements AtsWorkDefEndpointApi {
    @Produces(MediaType.APPLICATION_JSON)
    public WorkDefinition getWorkDef(@PathParam("id") String id) {
       IAtsWorkItem workItem = atsApi.getWorkItemService().getWorkItem(Long.valueOf(id));
-      return workItem.getWorkDefinition();
+      if (workItem == null) {
+         throw new OseeWebApplicationException(Status.NOT_FOUND, "Work item [%s] was not found", id);
+      }
+      WorkDefinition workDef = workItem.getWorkDefinition();
+      if (workDef == null) {
+         throw new OseeWebApplicationException(Status.NOT_FOUND, "Work definition for work item [%s] was not found", id);
+      }
+      return workDef;
    }
 
    @Override
