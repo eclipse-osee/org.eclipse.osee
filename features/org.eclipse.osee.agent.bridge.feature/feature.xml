@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feature
+      id="org.eclipse.osee.agent.bridge.feature"
+      label="OSEE Agent Bridge (developer only)"
+      version="1.0.0.qualifier"
+      provider-name="Eclipse Open System Engineering Environment">
+   <description>
+      Developer-only, localhost-only HTTP bridge that lets a local coding agent refresh and build
+      the workspace, read problem markers, and run an allowlisted set of OSEE launch
+      configurations. Not part of the OSEE client product. See tools/eclipse-bridge/README.md.
+   </description>
+   <copyright>
+      Copyright (c) 2026 Boeing
+   </copyright>
+   <license url="https://www.eclipse.org/legal/epl-2.0/">
+      Eclipse Public License 2.0
+   </license>
+   <plugin
+         id="org.eclipse.osee.agent.bridge"
+         version="0.0.0"
+         unpack="false"/>
+</feature>

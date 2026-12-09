@@ -5,6 +5,9 @@
    </feature>
   
    
+   <feature url="features/org.eclipse.osee.agent.bridge.feature_1.0.0.qualifier.jar" id="org.eclipse.osee.agent.bridge.feature" version="1.0.0.qualifier">
+      <category name="org.eclipse.osee.devdeps"/>
+   </feature>
    <category-def name="org.eclipse.osee.devdeps" label="Eclipse OSEE Development Dependencies">
       <description>
          Eclipse OSEE Development Dependencies
