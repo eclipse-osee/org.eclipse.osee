@@ -17,32 +17,65 @@ import org.eclipse.jface.viewers.LabelProvider;
 import org.eclipse.jface.viewers.Viewer;
 import org.eclipse.jface.viewers.ViewerComparator;
 import org.eclipse.osee.framework.core.data.AttributeTypeToken;
+import org.eclipse.osee.framework.jdk.core.util.Strings;
 
 /**
- * Displays attribute types as "UnqualifiedName (namespace)" and sorts by unqualified name. For example,
- * "ats.Baseline Branch Id" is displayed as "Baseline Branch Id (ats)". Types without a namespace dot show as-is.
+ * Displays attribute types as "UnqualifiedName - (namespace) - description" and sorts by unqualified name. For example,
+ * "ats.closure.Closure State" is displayed as "Closure State - (ats.closure) - The closure state".
  *
  * @author Donald G. Dunne
  */
 public class AttributeTypeLabelProvider extends LabelProvider {
 
-   @Override
-   public String getText(Object element) {
-      return getDisplayName(element);
+   private final boolean includeDescription;
+
+   public AttributeTypeLabelProvider() {
+      this(true);
    }
 
-   /**
-    * Returns display name as "UnqualifiedName (namespace)" or just the name if no namespace dot.
-    */
+   public AttributeTypeLabelProvider(boolean includeDescription) {
+      this.includeDescription = includeDescription;
+   }
+
+   @Override
+   public String getText(Object element) {
+      return getDisplayName(element, includeDescription);
+   }
+
+   /** Returns the attribute type label with its namespace and description when available. */
    public static String getDisplayName(Object element) {
+      return getDisplayName(element, true);
+   }
+
+   public static String getDisplayName(Object element, boolean includeDescription) {
       if (element instanceof AttributeTypeToken) {
          AttributeTypeToken attrType = (AttributeTypeToken) element;
          String name = attrType.getName();
-         int dotIndex = name.indexOf('.');
+         int dotIndex = name.lastIndexOf('.');
+         String unqualifiedName = name;
+         String namespace = null;
          if (dotIndex > 0) {
-            String namespace = name.substring(0, dotIndex);
-            String unqualified = name.substring(dotIndex + 1);
-            return unqualified + " (" + namespace + ")";
+            namespace = name.substring(0, dotIndex);
+            unqualifiedName = name.substring(dotIndex + 1);
+         }
+         StringBuilder label = new StringBuilder(unqualifiedName);
+         if (namespace != null) {
+            label.append(" - (").append(namespace).append(')');
+         }
+         if (includeDescription && Strings.isValid(attrType.getDescription())) {
+            label.append(" - ").append(attrType.getDescription());
+         }
+         return label.toString();
+      }
+      return String.valueOf(element);
+   }
+
+   private static String getUnqualifiedName(Object element) {
+      if (element instanceof AttributeTypeToken) {
+         String name = ((AttributeTypeToken) element).getName();
+         int dotIndex = name.lastIndexOf('.');
+         if (dotIndex > 0) {
+            return name.substring(dotIndex + 1);
          }
          return name;
       }
@@ -50,12 +83,12 @@ public class AttributeTypeLabelProvider extends LabelProvider {
    }
 
    /**
-    * ViewerComparator that sorts by the display name (unqualified name).
+    * ViewerComparator that sorts by unqualified name.
     */
    public static class Comparator extends ViewerComparator {
       @Override
       public int compare(Viewer viewer, Object e1, Object e2) {
-         return getDisplayName(e1).compareToIgnoreCase(getDisplayName(e2));
+         return getUnqualifiedName(e1).compareToIgnoreCase(getUnqualifiedName(e2));
       }
    }
 }

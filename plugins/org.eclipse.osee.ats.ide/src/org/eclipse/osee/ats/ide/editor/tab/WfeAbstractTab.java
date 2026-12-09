@@ -35,6 +35,7 @@ import org.eclipse.osee.ats.ide.editor.WfeEditorContributors;
 import org.eclipse.osee.ats.ide.editor.WorkflowEditor;
 import org.eclipse.osee.ats.ide.editor.tab.workflow.note.AddStateNoteAction;
 import org.eclipse.osee.ats.ide.editor.tab.workflow.note.AddWorkflowNotesAction;
+import org.eclipse.osee.ats.ide.editor.tab.workflow.util.WfePrint;
 import org.eclipse.osee.ats.ide.editor.tab.workflow.util.WfeReloadAction;
 import org.eclipse.osee.ats.ide.internal.Activator;
 import org.eclipse.osee.ats.ide.internal.AtsApiService;
@@ -142,6 +143,7 @@ public abstract class WfeAbstractTab extends FormPage {
       if (awa.isTeamWorkflow() && (!awa.isChangeRequest() && !awa.isProblemReport())) {
          toolBarMgr.add(new CloneWorkflowAction((TeamWorkFlowArtifact) awa, null));
       }
+      toolBarMgr.add(new WfePrint(editor));
       addRefreshAction(toolBarMgr);
 
       managedForm.getForm().updateToolBar();

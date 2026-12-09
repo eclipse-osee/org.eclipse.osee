@@ -28,12 +28,13 @@ import org.eclipse.osee.ats.api.review.ReviewDefectItem.InjectionActivity;
 import org.eclipse.osee.ats.api.review.ReviewDefectItem.Severity;
 import org.eclipse.osee.ats.api.review.ReviewRole;
 import org.eclipse.osee.ats.api.review.UserRole;
+import org.eclipse.osee.ats.api.team.ChangeTypes;
 import org.eclipse.osee.ats.api.user.AtsUser;
 import org.eclipse.osee.ats.api.util.IAtsChangeSet;
-import org.eclipse.osee.ats.api.team.ChangeTypes;
 import org.eclipse.osee.ats.api.workflow.IAtsTeamWorkflow;
 import org.eclipse.osee.ats.api.workflow.NewActionData;
 import org.eclipse.osee.ats.api.workflow.transition.TransitionOption;
+import org.eclipse.osee.ats.core.workflow.AtsWorkflowSampleUtil;
 import org.eclipse.osee.framework.core.data.TransactionToken;
 import org.eclipse.osee.framework.core.data.UserToken;
 import org.eclipse.osee.framework.core.enums.DemoUsers;
@@ -72,11 +73,9 @@ public class Pdd97CreateDemoDefectReviews extends AbstractPopulateDemoDatabase {
 
    private IAtsTeamWorkflow createReqTeamWf() {
       NewActionData data = atsApi.getActionService() //
-         .createActionData(getClass().getSimpleName(),
-            DemoArtifactToken.DefectSearchReviewChanges_TeamWf.getName(),
+         .createActionData(getClass().getSimpleName(), DemoArtifactToken.DefectSearchReviewChanges_TeamWf.getName(),
             "Workflow hosting peer reviews used by the Open Defect Items search") //
-         .andAiAndToken(DemoArtifactToken.SAW_PL_Requirements_AI,
-            DemoArtifactToken.DefectSearchReviewChanges_TeamWf) //
+         .andAiAndToken(DemoArtifactToken.SAW_PL_Requirements_AI, DemoArtifactToken.DefectSearchReviewChanges_TeamWf) //
          .andChangeType(ChangeTypes.Improvement).andPriority("3");
       NewActionData newData = atsApi.getActionService().createAction(data);
       if (dataErrored(newData)) {
@@ -106,6 +105,7 @@ public class Pdd97CreateDemoDefectReviews extends AbstractPopulateDemoDatabase {
       IAtsPeerToPeerReview review = atsApi.getReviewService().createNewPeerToPeerReview(teamWf, OPEN_REVIEW_NAME,
          teamWf.getCurrentStateName(), changes);
       changes.setSoleAttributeValue(review.getStoreObject(), AtsAttributeTypes.Description, "Open defects demo review");
+      changes.addTag(review, AtsWorkflowSampleUtil.TESTING_OPEN_WORKFLOW_SAMPLES_STATIC_ID);
 
       List<UserRole> roles = new ArrayList<>();
       roles.add(new UserRole(ReviewRole.Author, DemoUsers.Kay_Jones, 1.0, true));
@@ -167,8 +167,8 @@ public class Pdd97CreateDemoDefectReviews extends AbstractPopulateDemoDatabase {
       }
 
       String currentUserId = currentUser.getUserId();
-      ReviewDefectItem defect = resolvedClosed(DemoUsers.Joe_Smith, "Joe - fixed before completion", currentUserId,
-         currentUserId);
+      ReviewDefectItem defect =
+         resolvedClosed(DemoUsers.Joe_Smith, "Joe - fixed before completion", currentUserId, currentUserId);
       IAtsPeerReviewDefectManager defectManager = review.getDefectManager();
       defectManager.addOrUpdateDefectItem(defect);
       defectManager.saveToArtifact(review, changes);
@@ -182,9 +182,9 @@ public class Pdd97CreateDemoDefectReviews extends AbstractPopulateDemoDatabase {
       // Transition to Completed; requires all defects closed (enforced by TransitionManager)
       review = (IAtsPeerToPeerReview) atsApi.getReviewService().getReview(review.getArtifactToken());
       IAtsChangeSet completeChanges = atsApi.createChangeSet(getClass().getSimpleName() + " - Complete Review");
-      Result toCompleted = atsApi.getReviewService().transitionTo(review, PeerToPeerReviewState.Completed, null, null,
-         currentUser, false, completeChanges, TransitionOption.OverrideAssigneeCheck,
-         TransitionOption.OverrideTransitionValidityCheck);
+      Result toCompleted =
+         atsApi.getReviewService().transitionTo(review, PeerToPeerReviewState.Completed, null, null, currentUser, false,
+            completeChanges, TransitionOption.OverrideAssigneeCheck, TransitionOption.OverrideTransitionValidityCheck);
       if (toCompleted.isFalse()) {
          rd.errorf("Failed transitioning [%s] to Completed: %s\n", COMPLETED_REVIEW_NAME, toCompleted.getText());
          return;
@@ -197,8 +197,8 @@ public class Pdd97CreateDemoDefectReviews extends AbstractPopulateDemoDatabase {
    }
 
    private ReviewDefectItem resolvedOpen(UserToken creator, String description, String resolvedByUserId) {
-      ReviewDefectItem defect = new ReviewDefectItem(creator, Severity.Minor, Disposition.Accept, InjectionActivity.Code,
-         description, "Fixed", "SomeFile.java", new Date(), "");
+      ReviewDefectItem defect = new ReviewDefectItem(creator, Severity.Minor, Disposition.Accept,
+         InjectionActivity.Code, description, "Fixed", "SomeFile.java", new Date(), "");
       defect.setResolvedUserId(resolvedByUserId);
       defect.setClosed(false);
       return defect;
@@ -213,8 +213,8 @@ public class Pdd97CreateDemoDefectReviews extends AbstractPopulateDemoDatabase {
 
    private ReviewDefectItem resolvedClosed(UserToken creator, String description, String resolvedByUserId,
       String closedByUserId) {
-      ReviewDefectItem defect = new ReviewDefectItem(creator, Severity.Minor, Disposition.Accept, InjectionActivity.Code,
-         description, "Fixed", "SomeFile.java", new Date(), "");
+      ReviewDefectItem defect = new ReviewDefectItem(creator, Severity.Minor, Disposition.Accept,
+         InjectionActivity.Code, description, "Fixed", "SomeFile.java", new Date(), "");
       defect.setResolvedUserId(resolvedByUserId);
       defect.setClosed(true);
       defect.setClosedUserId(closedByUserId);

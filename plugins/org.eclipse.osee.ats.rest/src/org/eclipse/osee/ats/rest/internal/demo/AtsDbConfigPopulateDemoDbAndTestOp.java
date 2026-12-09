@@ -14,6 +14,7 @@
 package org.eclipse.osee.ats.rest.internal.demo;
 
 import org.eclipse.osee.ats.api.AtsApi;
+import org.eclipse.osee.ats.core.workflow.AtsWorkflowSampleUtil;
 import org.eclipse.osee.framework.jdk.core.result.XResultData;
 import org.eclipse.osee.orcs.OrcsApi;
 
@@ -201,6 +202,8 @@ public class AtsDbConfigPopulateDemoDbAndTestOp {
       if (rd.isErrors()) {
          return rd;
       }
+
+      AtsWorkflowSampleUtil.tagOneWorkflowPerWorkDefinition(atsApi);
 
       return new XResultData();
    }

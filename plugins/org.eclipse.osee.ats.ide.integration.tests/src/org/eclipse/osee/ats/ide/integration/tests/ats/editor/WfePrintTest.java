@@ -42,22 +42,22 @@ import org.junit.Test;
 public class WfePrintTest {
 
    @Test
-   public void testSMAPrint() throws Exception {
+   public void testPrint() throws Exception {
       SevereLoggingMonitor monitorLog = TestUtil.severeLoggingStart();
 
       TeamWorkflow teamWf = DemoUtil.getSawCodeUnCommittedWf();
       Assert.assertNotNull(teamWf);
 
-      WfePrint smaPrint = new WfePrint((AbstractWorkflowArtifact) teamWf.getStoreObject());
-      XResultData resultData = smaPrint.getResultData();
+      WfePrint wfePrint = new WfePrint((AbstractWorkflowArtifact) teamWf.getStoreObject());
+      XResultData resultData = wfePrint.getResultData();
       Assert.assertNotNull(resultData);
       // Make sure it's a reasonable length
       String html = XResultDataUI.getReport(resultData, "report").getManipulatedHtml();
       Assert.assertTrue(html.length() > 3500);
 
       PeerToPeerReviewArtifact peerArt = (PeerToPeerReviewArtifact) ReviewManager.getReviews(teamWf).iterator().next();
-      smaPrint = new WfePrint(peerArt);
-      resultData = smaPrint.getResultData();
+      wfePrint = new WfePrint(peerArt);
+      resultData = wfePrint.getResultData();
       Assert.assertNotNull(resultData);
       // Make sure it's a reasonable length
       Assert.assertTrue(
@@ -71,8 +71,8 @@ public class WfePrintTest {
          }
       }
       Assert.assertNotNull(taskArt);
-      smaPrint = new WfePrint(taskArt);
-      resultData = smaPrint.getResultData();
+      wfePrint = new WfePrint(taskArt);
+      resultData = wfePrint.getResultData();
       Assert.assertNotNull(resultData);
       // Make sure it's a reasonable length
       Assert.assertTrue(XResultDataUI.getReport(resultData, "report").getManipulatedHtml().length() > 1600);
@@ -82,8 +82,8 @@ public class WfePrintTest {
       Assert.assertNotNull(teamWf2);
       Assert.assertEquals(DemoArtifactToken.ButtonWDoesntWorkOnSituationPage_TeamWf.getName(), teamWf2.getName());
       DecisionReviewArtifact decArt = (DecisionReviewArtifact) ReviewManager.getReviews(teamWf2).iterator().next();
-      smaPrint = new WfePrint(decArt);
-      resultData = smaPrint.getResultData();
+      wfePrint = new WfePrint(decArt);
+      resultData = wfePrint.getResultData();
       Assert.assertNotNull(resultData);
       // Make sure it's a reasonable length
       Assert.assertTrue(XResultDataUI.getReport(resultData, "report").getManipulatedHtml().length() > 1900);

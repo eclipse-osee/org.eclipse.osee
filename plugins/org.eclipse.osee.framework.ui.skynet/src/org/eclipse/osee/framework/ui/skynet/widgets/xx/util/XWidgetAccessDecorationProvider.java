@@ -101,7 +101,7 @@ public class XWidgetAccessDecorationProvider implements XWidgetDecorator.Decorat
          };
          Label label = xWidget.getLabelWidget();
          if (Widgets.isAccessible(label)) {
-            label.setEnabled(isWriteable);
+            // Plain label is already non-editable; disabling it would grey the text and can suppress its tooltip
             label.addMouseListener(mListener);
          }
          Hyperlink hLabel = xWidget.getLabelLinkWidget();

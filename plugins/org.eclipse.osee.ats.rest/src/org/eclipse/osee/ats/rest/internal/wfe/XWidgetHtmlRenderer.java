@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import org.eclipse.osee.ats.api.AtsApi;
 import org.eclipse.osee.ats.api.IAtsWorkItem;
+import org.eclipse.osee.ats.api.util.WidgetIdAts;
 import org.eclipse.osee.ats.api.workdef.model.CompositeLayoutItem;
 import org.eclipse.osee.ats.api.workdef.model.LayoutItem;
 import org.eclipse.osee.ats.api.workdef.model.StateDefinition;
@@ -176,6 +177,19 @@ public class XWidgetHtmlRenderer {
       // Fallback: if label is still empty, use default from WidgetIdDefaultLabels
       if (!Strings.isValid(label) && widgetId != null) {
          label = org.eclipse.osee.framework.core.widget.WidgetIdDefaultLabels.getLabel(widgetId);
+      }
+
+      // Roles and defects are stored as XML attributes and rendered as tables by XWidgetHtmlPage; reference them here
+      // instead of falling through to the default renderer, which would print the raw XML
+      if (WidgetIdAts.XUserRoleViewerWidget.equals(widgetId)) {
+         html.append("    <div class=\"wfe-widget wfe-peer-roles-reference\"><label>");
+         html.append(esc(label)).append(":</label> See Peer Roles table above.</div>\n");
+         return;
+      }
+      if (WidgetIdAts.XXDefectViewerWidget.equals(widgetId)) {
+         html.append("    <div class=\"wfe-widget wfe-defects-reference\"><label>");
+         html.append(esc(label)).append(":</label> See Defects table above.</div>\n");
+         return;
       }
 
       // Resolve current value from pre-loaded attributes
