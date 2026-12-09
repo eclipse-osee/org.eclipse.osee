@@ -232,7 +232,7 @@ public class WfeReloadTab extends FormPage {
                      editor.getWfeInput().getSavedArtUuid().getId());
                }
                if (workItem == null) {
-                  AWorkbench.popup("Can't reload editor.");
+                  // The saved editor can legitimately outlive a deleted or purged workflow.
                   editor.closeEditor();
                   return;
                }
