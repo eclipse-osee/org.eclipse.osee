@@ -23,7 +23,8 @@ import org.junit.runners.Suite;
 @Suite.SuiteClasses({
    WfeEditorAddSupportingArtifactsTest.class,
    WfeEditorAddSupportingFilesTest.class,
-   WfePrintTest.class})
+   WfePrintTest.class,
+   XXWidgetReloadOnArtifactChangeTest.class})
 public class AtsTest_Editor_Suite {
    // do nothing
 }

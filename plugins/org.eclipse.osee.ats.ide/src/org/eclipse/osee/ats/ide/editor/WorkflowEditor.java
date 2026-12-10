@@ -79,6 +79,7 @@ import org.eclipse.osee.framework.ui.skynet.ArtifactImageManager;
 import org.eclipse.osee.framework.ui.skynet.OseeStatusContributionItemFactory;
 import org.eclipse.osee.framework.ui.skynet.artifact.editor.AbstractArtifactEditor;
 import org.eclipse.osee.framework.ui.skynet.render.RendererManager;
+import org.eclipse.osee.framework.ui.skynet.widgets.util.ArtifactChangeScope;
 import org.eclipse.osee.framework.ui.skynet.widgets.xx.util.EditorData;
 import org.eclipse.osee.framework.ui.swt.Displays;
 import org.eclipse.osee.framework.ui.swt.ImageManager;
@@ -436,12 +437,19 @@ public class WorkflowEditor extends AbstractArtifactEditor implements EditorData
     * Attribute widgets are reset so they don't register as dirty cause they don't have latest value in artifact.
     */
    public void refresh() {
+      refresh(ArtifactChangeScope.NONE);
+   }
+
+   /**
+    * @param changed types the triggering artifact event changed; workflow tab widgets bound to them re-read the artifact
+    */
+   public void refresh(ArtifactChangeScope changed) {
       try {
          if (getContainer() == null || getContainer().isDisposed()) {
             return;
          }
          if (workFlowTab != null) {
-            workFlowTab.refresh();
+            workFlowTab.refresh(changed);
          }
          if (attrTab != null) {
             attrTab.refresh();

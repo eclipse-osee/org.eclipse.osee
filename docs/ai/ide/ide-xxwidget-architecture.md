@@ -143,6 +143,7 @@ createControls(parent, horizontalSpan)
 ├── createLabelWidget()
 ├── createValueWidget()
 ├── initializeSelected()   ← 1st opportunity to load selected (before refresh); also called on setArtifact()
+│                            and from refreshOnArtifactChange() when the widget's type changed
 └── refresh()
 ```
 
@@ -160,6 +161,13 @@ setArtifact(artifact)
 - Must call `setSelected(value, false)` — the `false` prevents triggering a refresh during initialization.
 - Never call `setSelected(value)` (without the boolean) in `initializeSelected`.
 - Called on create and again when the artifact/value changes; keeps the widget from reloading on every `refresh()`.
+- **Reload On Artifact Change** - `refresh()` only redraws `selected`, so it never sees an out-of-band change (REST,
+  web, another client). `WfeArtifactEventManager` builds an `ArtifactChangeScope` (attribute and relation types the
+  event changed on the workflow) and passes it through `WorkflowEditor.refresh(scope)` to the header, custom header,
+  and state sections, which call `XWidget.refreshOnArtifactChange(scope)`. `XXAbstractBaseXWidget` re-runs
+  `initializeSelected()` only when its own attribute or relation type is in the scope, and not while the user is
+  editing (`isUserEditing()`: focused `INLINE_EDIT`, open click-edit). Every other widget just redraws. The scope is
+  `ALL` when the event doesn't list types (reload, add, type change); plain `refresh()` uses `NONE`.
 
 **ATS cached data**: ATS widgets cache a `XXWorkItemData` (`xxWid = XXWorkItemData.get(art)`) so each widget doesn't independently reload common context (parent action, version, program, tasks, reviews, etc.). This caching is an ATS-widget concern, not the framework base.
 

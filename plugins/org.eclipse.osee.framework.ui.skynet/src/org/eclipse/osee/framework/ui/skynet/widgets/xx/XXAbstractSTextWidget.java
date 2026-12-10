@@ -250,6 +250,11 @@ public abstract class XXAbstractSTextWidget extends XXAbstractBaseXWidget<String
       super.refresh();
    }
 
+   @Override
+   protected boolean isUserEditing() {
+      return super.isUserEditing() || (clickEditor != null && clickEditor.isEditing());
+   }
+
    //////////////////////////////////////////
    // Misc
    //////////////////////////////////////////

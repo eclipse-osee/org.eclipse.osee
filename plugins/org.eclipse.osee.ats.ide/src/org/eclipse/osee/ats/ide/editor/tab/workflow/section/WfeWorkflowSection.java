@@ -44,6 +44,7 @@ import org.eclipse.osee.framework.jdk.core.util.Strings;
 import org.eclipse.osee.framework.logging.OseeLog;
 import org.eclipse.osee.framework.ui.skynet.XFormToolkit;
 import org.eclipse.osee.framework.ui.skynet.widgets.XWidget;
+import org.eclipse.osee.framework.ui.skynet.widgets.util.ArtifactChangeScope;
 import org.eclipse.osee.framework.ui.skynet.widgets.xx.XXLabelValueWidget;
 import org.eclipse.osee.framework.ui.skynet.widgets.xx.XXStringsWidget;
 import org.eclipse.osee.framework.ui.skynet.widgets.xx.XXTextWidget;
@@ -455,6 +456,10 @@ public final class WfeWorkflowSection extends SectionPart {
 
    @Override
    public void refresh() {
+      refresh(ArtifactChangeScope.NONE);
+   }
+
+   public void refresh(ArtifactChangeScope changed) {
       synchronized (this) {
          if (!Widgets.isAccessible(mainComp)) {
             return;
@@ -464,7 +469,7 @@ public final class WfeWorkflowSection extends SectionPart {
       try {
          updateCurrentStateFooters();
          for (XWidget xWidget : xWidgets) {
-            xWidget.refresh();
+            xWidget.refreshOnArtifactChange(changed);
          }
          refreshStateTitle();
       } catch (OseeCoreException ex) {
