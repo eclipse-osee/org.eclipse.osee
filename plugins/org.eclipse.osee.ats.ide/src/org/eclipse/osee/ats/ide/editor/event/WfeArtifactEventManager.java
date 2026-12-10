@@ -36,6 +36,7 @@ import org.eclipse.osee.framework.skynet.core.event.model.ArtifactEvent;
 import org.eclipse.osee.framework.skynet.core.event.model.ArtifactTopicEvent;
 import org.eclipse.osee.framework.skynet.core.event.model.Sender;
 import org.eclipse.osee.framework.skynet.core.topic.event.filter.ITopicEventFilter;
+import org.eclipse.osee.framework.ui.skynet.widgets.util.ArtifactChangeScope;
 import org.eclipse.osee.framework.ui.swt.Displays;
 
 /**
@@ -125,13 +126,8 @@ public class WfeArtifactEventManager implements IArtifactEventListener, IArtifac
          return;
       }
       if (artifactEvent.isHasEvent(awa) || artifactEvent.isReloaded(awa)) {
-         Displays.ensureInDisplayThread(new Runnable() {
-
-            @Override
-            public void run() {
-               editor.refresh();
-            }
-         });
+         ArtifactChangeScope changed = ArtifactChangeScope.of(artifactEvent, awa);
+         Displays.ensureInDisplayThread(() -> editor.refresh(changed));
       } else if (awa.isTeamWorkflow()) {
          boolean refreshNeeded = false;
          for (IAtsTask task : atsApi.getTaskService().getTasks((IAtsTeamWorkflow) awa)) {
@@ -168,13 +164,8 @@ public class WfeArtifactEventManager implements IArtifactEventListener, IArtifac
          return;
       }
       if (artifactTopicEvent.isHasEvent(awa) || artifactTopicEvent.isReloaded(awa)) {
-         Displays.ensureInDisplayThread(new Runnable() {
-
-            @Override
-            public void run() {
-               editor.refresh();
-            }
-         });
+         ArtifactChangeScope changed = ArtifactChangeScope.of(artifactTopicEvent, awa);
+         Displays.ensureInDisplayThread(() -> editor.refresh(changed));
       } else if (awa.isTeamWorkflow()) {
          boolean refreshNeeded = false;
          for (IAtsTask task : atsApi.getTaskService().getTasks((IAtsTeamWorkflow) awa)) {

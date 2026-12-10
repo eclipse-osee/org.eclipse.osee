@@ -44,6 +44,7 @@ import org.eclipse.osee.framework.jdk.core.util.Strings;
 import org.eclipse.osee.framework.logging.OseeLog;
 import org.eclipse.osee.framework.skynet.core.artifact.Artifact;
 import org.eclipse.osee.framework.ui.skynet.internal.Activator;
+import org.eclipse.osee.framework.ui.skynet.widgets.util.ArtifactChangeScope;
 import org.eclipse.osee.framework.ui.skynet.widgets.xx.util.XWidgetUtility;
 import org.eclipse.osee.framework.ui.skynet.widgets.xx.util.XXArtData;
 import org.eclipse.osee.framework.ui.skynet.widgets.xx.util.listen.XModifiedListener;
@@ -315,6 +316,15 @@ public abstract class XWidget {
 
    public void refresh() {
       // provided for subclass implementation
+   }
+
+   /**
+    * Called by hosts when the backing artifact changed (e.g. an artifact event), so a widget bound to a changed type
+    * re-reads its value instead of only redrawing it. Widgets that already read their store in refresh() need not
+    * override.
+    */
+   public void refreshOnArtifactChange(ArtifactChangeScope changed) {
+      refresh();
    }
 
    public XResultData isValid() {

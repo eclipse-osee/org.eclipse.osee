@@ -60,17 +60,21 @@ A persisted attribute transaction emits an artifact event. For the workflow arti
 
 ```text
 WfeArtifactEventManager.safelyProcessHandler(...)
-  -> WorkflowEditor.refresh()
-  -> WfeWorkFlowTab.refresh()
-     -> WfeHeaderComposite.refresh()
-        -> each header XWidget.refresh()
-     -> each WfeWorkflowSection.refresh()
-        -> each section XWidget.refresh()
+  -> ArtifactChangeScope.of(event, workflow)
+  -> WorkflowEditor.refresh(scope)
+  -> WfeWorkFlowTab.refresh(scope)
+     -> WfeHeaderComposite.refresh(scope)
+        -> each header XWidget.refreshOnArtifactChange(scope)
+        -> WfeCustomHeader.refresh(scope)
+     -> each WfeWorkflowSection.refresh(scope)
+        -> each section XWidget.refreshOnArtifactChange(scope)
      -> refreshExpandStates()
 ```
 
 The fan-out is deliberate and should remain: derived/calculated widgets may need to react to another widget's value
 change. The per-widget equality guard is responsible for avoiding unnecessary UI writes.
+`refreshOnArtifactChange(scope)` re-runs `initializeSelected()` only for a widget whose own attribute/relation type is
+in the scope, then calls `refresh()`; every other widget only redraws (see `ide-xxwidget-architecture.md`).
 
 ### Artifact Editor Behavior
 
