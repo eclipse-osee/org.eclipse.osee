@@ -485,7 +485,8 @@ public class ReportEndpointTest {
 
          assertTrue("Response should indicate report generation started",
             responseBody.contains("Report generation started"));
-         assertTrue("Response should contain the file name", responseBody.contains("Generic_Trace_Report_"));
+         assertTrue("Response should contain the file name based on the template name",
+            responseBody.contains("ReportEndpointTest-Template_"));
          assertTrue("Response should contain the branch", responseBody.contains(branchId));
          assertTrue("Response should contain the template", responseBody.contains(templateId));
          assertTrue("Response should contain the email recipient", responseBody.contains(email));

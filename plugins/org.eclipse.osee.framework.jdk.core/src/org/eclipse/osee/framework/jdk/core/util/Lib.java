@@ -1006,6 +1006,14 @@ public final class Lib {
       return filenameDateFormat.format(new Date());
    }
 
+   /**
+    * Appends a random 4-digit number to {@link #getDateTimeString()}, which only has minute resolution, so repeated
+    * calls are unlikely to produce the same file name.
+    */
+   public static String getDateTimeStringUnique() {
+      return getDateTimeString() + "_" + ThreadLocalRandom.current().nextInt(1000, 10000);
+   }
+
    public static String getJarPath(Class<Lib> base) {
       // the leading '/' tells getResource not to append the package name
       // (instead the leading / is just stripped off)
