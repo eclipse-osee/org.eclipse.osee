@@ -143,6 +143,20 @@ public class BlamOverviewPage extends FormPage {
       }
    }
 
+   public void scrollToOutput() {
+      if (outputSection != null) {
+         Displays.ensureInDisplayThread(new Runnable() {
+            @Override
+            public void run() {
+               ScrolledForm form = getManagedForm().getForm();
+               if (Widgets.isAccessible(form) && Widgets.isAccessible(outputSection.getSection())) {
+                  form.showControl(outputSection.getSection());
+               }
+            }
+         });
+      }
+   }
+
    public OperationLogger getReporter() {
       OperationLogger logger = null;
       if (outputSection != null) {
