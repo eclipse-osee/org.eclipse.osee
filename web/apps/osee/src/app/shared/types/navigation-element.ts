@@ -20,6 +20,8 @@ type baseNavigationElement = {
 	requiredRoles: UserRoles[];
 	icon: string;
 	description: string;
+	/** Top-level only: consecutive elements sharing a section render under one heading. */
+	section?: string;
 };
 
 export type dropdownNavigationElement = baseNavigationElement & {

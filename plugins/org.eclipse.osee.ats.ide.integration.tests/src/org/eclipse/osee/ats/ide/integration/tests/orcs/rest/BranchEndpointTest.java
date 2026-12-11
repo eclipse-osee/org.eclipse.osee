@@ -83,6 +83,7 @@ import org.eclipse.osee.framework.skynet.core.artifact.Artifact;
 import org.eclipse.osee.framework.skynet.core.artifact.BranchManager;
 import org.eclipse.osee.framework.skynet.core.transaction.TransactionManager;
 import org.eclipse.osee.orcs.rest.model.ArtifactEndpoint;
+import org.eclipse.osee.orcs.rest.model.BranchAccessInfo;
 import org.eclipse.osee.orcs.rest.model.BranchCommitOptions;
 import org.eclipse.osee.orcs.rest.model.BranchEndpoint;
 import org.eclipse.osee.orcs.rest.model.NewBranch;
@@ -639,6 +640,12 @@ public class BranchEndpointTest {
       Assert.assertEquals(result, PermissionEnum.READ); // everyone set gives everyone's access
    }
 
+   @Test
+   public void getEffectiveBranchAccess() {
+      BranchAccessInfo access = branchEndpoint.getEffectiveBranchAccess(DemoBranches.SAW_PL_Working_Branch);
+      Assert.assertEquals(PermissionEnum.FULLACCESS, access.getPermission()); // no permissions set gives full access
+      Assert.assertTrue(access.isCanWrite());
+   }
    @Test
    public void createBranchValidation() {
       BranchId testBranch = branchEndpoint.createBranch(testDataInitialization(CoreBranches.SYSTEM_ROOT));

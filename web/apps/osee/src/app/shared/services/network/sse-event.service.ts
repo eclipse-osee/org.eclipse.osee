@@ -130,7 +130,8 @@ export type branchChangeType =
 	| 'type_changed'
 	| 'deleted'
 	| 'purged'
-	| 'rebaselined';
+	| 'rebaselined'
+	| 'access_changed';
 
 /**
  * Connection state of the SSE stream.

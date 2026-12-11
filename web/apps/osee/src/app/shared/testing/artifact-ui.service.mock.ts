@@ -30,7 +30,8 @@ export const artifactUiServiceMock: Partial<ArtifactUiService> = {
 		]);
 	},
 	getArtifactTypesResource() {
-		return httpResource(() => '');
+		// An undefined request keeps the resource idle; '' would hit the network.
+		return httpResource<NamedId[]>(() => undefined);
 	},
 	getAttributeTypes(artifactTypes: NamedId[]) {
 		return of([
