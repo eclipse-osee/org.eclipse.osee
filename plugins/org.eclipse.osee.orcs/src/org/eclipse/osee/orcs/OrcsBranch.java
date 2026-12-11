@@ -70,6 +70,8 @@ public interface OrcsBranch {
 
    void setBranchPermission(ArtifactId subject, BranchId branch, PermissionEnum permission);
 
+   void removeBranchPermission(ArtifactId subject, BranchId branch);
+
    XResultData changeBranchState(BranchId branch, BranchState branchState);
 
    XResultData changeBranchType(BranchId branch, BranchType branchType);

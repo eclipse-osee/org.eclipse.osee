@@ -13,16 +13,18 @@
 @if (operationTypes(); as operationTypes) {
 	<div class="tw-flex tw-flex-col tw-text-foreground-base">
 		@for (operationType of operationTypes; track operationType) {
-			<button
-				mat-menu-item
-				[disabled]="!_branchEditable()"
-				(click)="selectOption(operationType)">
-				<mat-icon
-					[ngClass]="getIconClasses(operationType.materialIcon)"
-					>{{ operationType.materialIcon.icon }}</mat-icon
-				>
-				<span>{{ operationType.name }}</span>
-			</button>
+			<span [matTooltip]="_branchEditable() ? '' : readOnlyReason()">
+				<button
+					mat-menu-item
+					[disabled]="!_branchEditable()"
+					(click)="selectOption(operationType)">
+					<mat-icon
+						[ngClass]="getIconClasses(operationType.materialIcon)"
+						>{{ operationType.materialIcon.icon }}</mat-icon
+					>
+					<span>{{ operationType.name }}</span>
+				</button>
+			</span>
 		}
 	</div>
 }

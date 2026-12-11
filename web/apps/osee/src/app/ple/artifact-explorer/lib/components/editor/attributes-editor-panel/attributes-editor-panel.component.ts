@@ -28,6 +28,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { HttpResourceRef } from '@angular/common/http';
 import { artifactTab } from '../../../types/artifact-explorer';
 import { ArtifactExplorerHttpService } from '../../../services/artifact-explorer-http.service';
+import { ArtifactExplorerEditAccessService } from '../../../services/artifact-explorer-edit-access.service';
 import { ArtifactExplorerTabService } from '../../../services/artifact-explorer-tab.service';
 import { attribute } from '@osee/attributes/types';
 import {
@@ -588,11 +589,10 @@ export class AttributesEditorPanelComponent {
 			});
 	}
 
-	protected editable = computed<boolean>(
-		() =>
-			this.artifactResource().value()?.editable ??
-			this.tab().artifact.editable
-	);
+	/** Live: follows this tab's branch access, so an access change applies without reopening the tab. */
+	protected readonly editable = inject(
+		ArtifactExplorerEditAccessService
+	).editableFor(computed(() => this.tab().branchId));
 
 	protected artifactId = computed<`${number}`>(
 		() =>

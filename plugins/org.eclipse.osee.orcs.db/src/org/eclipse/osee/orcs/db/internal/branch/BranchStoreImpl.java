@@ -71,6 +71,8 @@ import org.eclipse.osee.orcs.search.BranchQuery;
 public class BranchStoreImpl implements BranchDataStore {
    private final String UPDATE_BRANCH_ACL =
       "UPDATE OSEE_BRANCH_ACL SET permission_id = ? WHERE privilege_entity_id = ? AND branch_id = ?";
+   private static final String DELETE_BRANCH_ACL =
+      "DELETE FROM OSEE_BRANCH_ACL WHERE privilege_entity_id = ? AND branch_id = ?";
    private final String GET_BRANCH_PERMISSION =
       "SELECT permission_id FROM osee_branch_acl WHERE privilege_entity_id = ? AND branch_id = ?";
    private final String GET_BRANCH_ACL_ITEMS =
@@ -267,6 +269,11 @@ public class BranchStoreImpl implements BranchDataStore {
       } else {
          jdbcClient.runPreparedUpdate(UPDATE_BRANCH_ACL, permission.getPermId(), subject, branch);
       }
+   }
+
+   @Override
+   public void removeBranchPermission(ArtifactId subject, BranchId branch) {
+      jdbcClient.runPreparedUpdate(DELETE_BRANCH_ACL, subject, branch);
    }
 
    public void setDataLoaderFactory(DataLoaderFactory dataLoaderFactory) {

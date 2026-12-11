@@ -193,8 +193,7 @@ public class AccessStoreOperations implements IAccessStoreOperations {
          jdbcClient.runPreparedUpdate(DELETE_ARTIFACT_ACL, subjectId,
             ArtifactId.valueOf(accessControlledObject.getId()), accessControlledObject.getBranch());
       } else if (accessControlledObject.isBranch()) {
-         final String DELETE_BRANCH_ACL = "DELETE FROM OSEE_BRANCH_ACL WHERE privilege_entity_id = ? AND branch_id =?";
-         jdbcClient.runPreparedUpdate(DELETE_BRANCH_ACL, subjectId, BranchId.valueOf(accessControlledObject.getId()));
+         orcsApi.getBranchOps().removeBranchPermission(subjectId, BranchId.valueOf(accessControlledObject.getId()));
       }
    }
 

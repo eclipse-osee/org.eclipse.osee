@@ -163,6 +163,26 @@ import { catchError, EMPTY, filter, of, switchMap, take, tap } from 'rxjs';
 								Markdown Change Report
 							</button>
 						</a>
+						<a
+							[routerLink]="'/ple/branch-access'"
+							[queryParams]="{
+								branchId: branchId(),
+								branchType: branchType(),
+							}"
+							target="_blank"
+							rel="noopener noreferrer"
+							class="tw-no-underline">
+							<button
+								mat-button
+								class="tw-w-full tw-justify-start tw-text-foreground-text disabled:tw-opacity-50"
+								matTooltip="View and manage who can access this branch"
+								aria-label="Branch Access">
+								<mat-icon class="material-icons-outlined"
+									>lock</mat-icon
+								>
+								Branch Access
+							</button>
+						</a>
 					}
 				}
 			} @else {

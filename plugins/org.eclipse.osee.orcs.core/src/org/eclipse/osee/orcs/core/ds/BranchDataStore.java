@@ -72,6 +72,8 @@ public interface BranchDataStore {
 
    void setBranchPermission(ArtifactId subject, BranchId branch, PermissionEnum permission);
 
+   void removeBranchPermission(ArtifactId subject, BranchId branch);
+
    XResultData createBranchValidation(CreateBranchData branchData, UserService userService,
       OrcsTokenService tokenService);
 

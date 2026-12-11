@@ -47,7 +47,9 @@ import {
 	artifactRelation,
 	artifactRelationSide,
 } from '@osee/artifact-with-relations/types';
+import { ArtifactExplorerEditAccessService } from '../../../services/artifact-explorer-edit-access.service';
 import { RelationDeleteDialogComponent } from '../relation-delete-dialog/relation-delete-dialog.component';
+import { RelationDropListDirective } from './relation-drop-list.directive';
 
 @Component({
 	selector: 'osee-relations-editor-panel',
@@ -56,6 +58,7 @@ import { RelationDeleteDialogComponent } from '../relation-delete-dialog/relatio
 		AsyncPipe,
 		MatIcon,
 		CdkDropList,
+		RelationDropListDirective,
 		MatList,
 		ExpandIconComponent,
 	],
@@ -67,6 +70,7 @@ export class RelationsEditorPanelComponent {
 	private tabService = inject(ArtifactExplorerTabService);
 	private currentTxService = inject(CurrentTransactionService);
 	private uiService = inject(UiService);
+	private editAccessService = inject(ArtifactExplorerEditAccessService);
 	private dialog = inject(MatDialog);
 	private artifactIconService = inject(ArtifactIconService);
 
@@ -117,22 +121,27 @@ export class RelationsEditorPanelComponent {
 		side: artifactRelationSide
 	): void {
 		const droppedArt: artifactWithRelations = event.item.data;
-		if (this.editable() && this._hierarchyEditable()) {
-			this.currentTxService
-				.addRelationAndMutate('Adding relation in artifact explorer', {
-					typeId: relation.relationTypeToken.id as RELATIONTYPEID,
-					aArtId: side.isSideA ? droppedArt.id : this.artifactId(),
-					bArtId: side.isSideA ? this.artifactId() : droppedArt.id,
-					afterArtifact: 'end',
-				})
-				.pipe(
-					take(1),
-					tap(() => {
-						this.uiService.updatedArtifact = this.artifactId();
-					})
-				)
-				.subscribe();
+		if (!this.editable() || !this._hierarchyEditable()) {
+			const reason = this.editAccessService.readOnlyReason();
+			this.uiService.ErrorText = reason
+				? `Relations can not be changed: ${reason}`
+				: 'Relations can not be changed on this artifact.';
+			return;
 		}
+		this.currentTxService
+			.addRelationAndMutate('Adding relation in artifact explorer', {
+				typeId: relation.relationTypeToken.id as RELATIONTYPEID,
+				aArtId: side.isSideA ? droppedArt.id : this.artifactId(),
+				bArtId: side.isSideA ? this.artifactId() : droppedArt.id,
+				afterArtifact: 'end',
+			})
+			.pipe(
+				take(1),
+				tap(() => {
+					this.uiService.updatedArtifact = this.artifactId();
+				})
+			)
+			.subscribe();
 	}
 
 	deleteRelation(

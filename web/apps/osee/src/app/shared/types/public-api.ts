@@ -13,6 +13,7 @@
 export * from './named-id';
 export * from './viewed-id';
 export * from './branch';
+export * from './branch-access';
 export * from './x-result-data';
 export * from './http-methods';
 export * from './files';

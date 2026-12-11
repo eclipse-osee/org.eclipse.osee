@@ -27,14 +27,16 @@ const SAW_BLD_1_BRANCH_ID = '3';
 export const createBranchViaApi = async (
 	request: APIRequestContext,
 	branchName: string,
-	parentBranchId: string = SAW_BLD_1_BRANCH_ID
+	parentBranchId: string = SAW_BLD_1_BRANCH_ID,
+	branchType: 'working' | 'baseline' = 'working'
 ): Promise<string> => {
 	const response = await request.post(`${API_BASE}/orcs/branches`, {
 		data: {
 			branchName,
 			parentBranch: parentBranchId,
 			associatedArtifact: '-1',
-			branchType: '0',
+			// BranchType ids: 0 = WORKING, 2 = BASELINE.
+			branchType: branchType === 'baseline' ? '2' : '0',
 			sourceTransaction: { id: '-1', branchId: '-1' },
 			mergeBaselineTransaction: { id: '-1', branchId: '-1' },
 			creationComment: `Playwright test branch: ${branchName}`,
@@ -265,6 +267,8 @@ export const searchForArtifact = async (page: Page, artifactName: string) => {
 export const DEMO_USERS = {
 	joe: { accountId: '3333', name: 'Joe Smith', initials: 'JS' },
 	jason: { accountId: '5555', name: 'Jason Michael', initials: 'JM' },
+	/** No admin roles: the plain user whose branch access is granted in tests. */
+	kay: { accountId: '4444', name: 'Kay Jones', initials: 'KJ' },
 } as const;
 
 /**

@@ -64,6 +64,8 @@ public class ActiveMqSseBridgeMappingTest {
       // REBASELINED is a web-specific swap the desktop derives from its own granular events; it
       // has no single desktop GUID, so it must not be relayed.
       assertNull(ActiveMqSseBridge.webChangeTypeToBranchEventGuid(WebBranchChangeType.REBASELINED.getWebValue()));
+      // ACCESS_CHANGED is web-only: the desktop client keeps its own access handling.
+      assertNull(ActiveMqSseBridge.webChangeTypeToBranchEventGuid(WebBranchChangeType.ACCESS_CHANGED.getWebValue()));
    }
 
    @Test

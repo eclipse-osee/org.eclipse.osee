@@ -41,6 +41,7 @@ export const artifactServiceMock: Partial<ArtifactService> = {
 		]);
 	},
 	getArtifactTypesResource() {
-		return httpResource(() => '');
+		// An undefined request keeps the resource idle; '' would hit the network.
+		return httpResource<NamedId[]>(() => undefined);
 	},
 };

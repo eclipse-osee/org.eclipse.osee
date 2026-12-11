@@ -15,23 +15,58 @@
 		>OSEE Navigator</mat-toolbar
 	>
 
-	<mat-nav-list class="tw-p-0">
+	<mat-nav-list class="tw-px-2 tw-pb-4 tw-pt-0">
 		<ng-template
 			*ngTemplateOutlet="
 				recursiveMenu;
 				context: {
 					$implicit: (getElementsWithPermission(navElements) | async),
+					depth: 0,
 				}
 			"></ng-template>
 	</mat-nav-list>
 </div>
 
+<!-- Icon + label shared by every row so icons and text align at every level. -->
+<ng-template
+	#rowLabel
+	let-element
+	let-depth="depth">
+	<span class="tw-flex tw-min-w-0 tw-flex-1 tw-items-center tw-gap-3">
+		<mat-icon
+			class="material-icons-outlined tw-shrink-0"
+			[ngClass]="{ 'tw-opacity-80': depth > 0 }"
+			>{{ element.icon }}</mat-icon
+		>
+		<span
+			class="tw-truncate"
+			[ngClass]="{
+				'tw-text-sm': depth > 0,
+				'tw-font-medium': depth === 0,
+			}"
+			>{{ element.label }}</span
+		>
+	</span>
+</ng-template>
+
 <ng-template
 	#recursiveMenu
-	let-elements>
+	let-elements
+	let-depth="depth">
 	<div>
-		<mat-nav-list class="tw-py-0">
-			@for (element of elements; track element) {
+		<mat-nav-list class="tw-flex tw-flex-col tw-gap-0.5 tw-p-0">
+			@for (element of elements; track element; let i = $index) {
+				<!-- Heading shown once per run of top-level elements in the same section -->
+				@if (
+					depth === 0 &&
+					element.section &&
+					element.section !== elements[i - 1]?.section
+				) {
+					<div
+						class="tw-px-3 tw-pb-1 tw-pt-4 tw-text-xs tw-font-medium tw-uppercase tw-tracking-wider tw-opacity-60">
+						{{ element.section }}
+					</div>
+				}
 				<!-- If dropdown -->
 				@if (element.isDropdown) {
 					<mat-list-item
@@ -39,36 +74,37 @@
 							element.isDropdownOpen = !element.isDropdownOpen
 						"
 						[attr.data-active]="isActive(element)"
+						[attr.aria-expanded]="element.isDropdownOpen"
 						[ngClass]="{
-							'tw-rounded-l-2xl tw-bg-primary-100 tw-shadow-md hover:tw-bg-primary-400 dark:tw-bg-primary-600 dark:hover:tw-bg-primary-900':
+							'tw-bg-primary tw-shadow-md [--mat-list-list-item-focus-label-text-color:var(--osee-background-background)] [--mat-list-list-item-hover-label-text-color:var(--osee-background-background)] [--mat-list-list-item-label-text-color:var(--osee-background-background)] hover:tw-bg-primary-lighter':
 								isActive(element) && !element.isDropdownOpen,
-							'dark:hover:tw-bg-background-disabled-button':
-								isActive(element) && !element.isDropdownOpen,
+							'hover:tw-bg-background-hover': !(
+								isActive(element) && !element.isDropdownOpen
+							),
+							'[--mat-list-list-item-focus-label-text-color:var(--osee-primary-default)] [--mat-list-list-item-hover-label-text-color:var(--osee-primary-default)] [--mat-list-list-item-label-text-color:var(--osee-primary-default)]':
+								isActive(element) && element.isDropdownOpen,
+							'[--mat-list-list-item-one-line-container-height:40px]':
+								depth === 0,
+							'[--mat-list-list-item-one-line-container-height:36px]':
+								depth > 0,
 						}"
-						class="tw-py-6">
-						<div class="tw-flex tw-items-center tw-justify-between">
-							<div class="tw-flex tw-flex-row tw-items-center">
-								<div class="tw-pr-2">
-									@if (element.icon !== '') {
-										<mat-icon
-											matListItemIcon
-											class="material-icons-outlined"
-											>{{ element.icon }}
-										</mat-icon>
+						class="tw-cursor-pointer tw-rounded-lg">
+						<div class="tw-flex tw-w-full tw-items-center">
+							<ng-container
+								*ngTemplateOutlet="
+									rowLabel;
+									context: {
+										$implicit: element,
+										depth: depth,
 									}
-								</div>
-								<div>
-									{{ element.label }}
-								</div>
-							</div>
-							<div class="tw-flex tw-items-center">
-								@if (!element.isDropdownOpen) {
-									<mat-icon>chevron_right</mat-icon>
-								}
-								@if (element.isDropdownOpen) {
-									<mat-icon>expand_more</mat-icon>
-								}
-							</div>
+								"></ng-container>
+							<mat-icon
+								class="tw-shrink-0 tw-transition-transform"
+								[ngClass]="{
+									'-tw-rotate-90': !element.isDropdownOpen,
+								}"
+								>expand_more</mat-icon
+							>
 						</div>
 					</mat-list-item>
 				}
@@ -78,68 +114,65 @@
 						(click)="closeTopLevelNav()"
 						[attr.data-active]="isActive(element)"
 						[ngClass]="{
-							'tw-rounded-l-3xl tw-bg-primary-100 tw-shadow-md hover:tw-bg-primary-400 dark:tw-bg-primary-600 dark:hover:tw-bg-primary-900':
+							'tw-bg-primary tw-shadow-md [--mat-list-list-item-focus-label-text-color:var(--osee-background-background)] [--mat-list-list-item-hover-label-text-color:var(--osee-background-background)] [--mat-list-list-item-label-text-color:var(--osee-background-background)] hover:tw-bg-primary-lighter':
 								isActive(element),
-							'dark:hover:tw-bg-background-disabled-button':
-								!isActive(element),
+							'hover:tw-bg-background-hover': !isActive(element),
+							'[--mat-list-list-item-one-line-container-height:40px]':
+								depth === 0,
+							'[--mat-list-list-item-one-line-container-height:36px]':
+								depth > 0,
 						}"
-						class="tw-py-6">
+						class="tw-rounded-lg">
 						@if (element.external) {
 							<a
-								class="tw-flex tw-flex-row tw-items-center"
+								class="tw-flex tw-w-full tw-items-center tw-text-inherit"
 								[href]="element.routerLink"
 								target="_blank">
-								<div class="tw-pr-2">
-									@if (element.icon !== '') {
-										<mat-icon
-											matListItemIcon
-											class="material-icons-outlined"
-											>{{ element.icon }}
-										</mat-icon>
-									}
-								</div>
-								<div>
-									{{ element.label }}
-								</div>
+								<ng-container
+									*ngTemplateOutlet="
+										rowLabel;
+										context: {
+											$implicit: element,
+											depth: depth,
+										}
+									"></ng-container>
+								<mat-icon class="tw-shrink-0 tw-opacity-60"
+									>open_in_new</mat-icon
+								>
 							</a>
 						} @else {
 							<a
-								class="tw-flex tw-flex-row tw-items-center"
+								class="tw-flex tw-w-full tw-items-center tw-text-inherit"
 								[routerLink]="element.routerLink"
 								queryParamsHandling="merge">
-								<div class="tw-pr-2">
-									@if (element.icon !== '') {
-										<mat-icon
-											matListItemIcon
-											class="material-icons-outlined"
-											>{{ element.icon }}
-										</mat-icon>
-									}
-								</div>
-								<div>
-									{{ element.label }}
-								</div>
+								<ng-container
+									*ngTemplateOutlet="
+										rowLabel;
+										context: {
+											$implicit: element,
+											depth: depth,
+										}
+									"></ng-container>
 							</a>
 						}
 					</mat-list-item>
 				}
 				<!-- If the element has children and dropdown is open -->
 				@if (element.children && element.isDropdownOpen) {
-					<mat-nav-list class="tw-py-0">
-						<mat-divider inset="true"></mat-divider>
-						<div class="tw-pl-4">
-							<ng-container
-								*ngTemplateOutlet="
-									recursiveMenu;
-									context: {
-										$implicit:
-											(getElementsWithPermission(
-												element.children
-											) | async),
-									}
-								"></ng-container>
-						</div>
-					</mat-nav-list>
+					<div
+						class="tw-ml-7 tw-border-l tw-border-l-background-hover tw-pl-2">
+						<ng-container
+							*ngTemplateOutlet="
+								recursiveMenu;
+								context: {
+									$implicit:
+										(getElementsWithPermission(
+											element.children
+										) | async),
+									depth: depth + 1,
+								}
+							"></ng-container>
+					</div>
 				}
 			}
 		</mat-nav-list>
