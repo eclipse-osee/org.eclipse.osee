@@ -95,6 +95,7 @@ public class BlamEditor extends FormEditor implements IDirtiableEditor {
    }
 
    public XResultData executeBlam(boolean inDebug) {
+      overviewPage.scrollToOutput();
       OperationLogger reporter = overviewPage.getReporter();
       AbstractBlam blamOperation = getEditorInput().getBlamOperation();
       blamOperation.setInDebug(inDebug);
