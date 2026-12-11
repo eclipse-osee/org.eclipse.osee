@@ -12,36 +12,41 @@
 -->
 @if ({ text: errorText | async, details: errorDetails | async }; as error) {
 	@if (error.text !== '') {
-		<div class="tw-flex tw-items-center tw-justify-between tw-gap-2">
-			<div class="tw-pr-4">
-				<div>
-					{{ error.text }}
+		<!-- Bounded so a long message or details can never push the snackbar (or Dismiss) off screen. -->
+		<div
+			class="tw-flex tw-max-w-[min(90vw,40rem)] tw-flex-col tw-gap-2"
+			role="alert">
+			<div
+				class="tw-max-h-[20vh] tw-overflow-auto tw-whitespace-pre-wrap tw-break-words">
+				{{ error.text }}
+			</div>
+			@if (showDetails && error.details) {
+				<div
+					class="tw-max-h-[40vh] tw-overflow-auto tw-whitespace-pre-wrap tw-break-words tw-text-sm tw-opacity-80">
+					{{ error.details }}
 				</div>
-				@if (showDetails) {
-					<div>
-						{{ error.details }}
+			}
+			<div class="tw-flex tw-justify-end tw-gap-2">
+				@if (error.details) {
+					<div
+						class="tw-rounded-sm tw-border tw-border-background-background tw-p-1">
+						<button
+							mat-button
+							(click)="toggleDetails()"
+							class="tw-text-background-background">
+							{{ showDetails ? 'Hide Details' : 'Show Details' }}
+						</button>
 					</div>
 				}
-			</div>
-			@if (error.details && error.details !== '') {
 				<div
 					class="tw-rounded-sm tw-border tw-border-background-background tw-p-1">
 					<button
 						mat-button
-						(click)="toggleDetails()"
+						(click)="closeSnackbar()"
 						class="tw-text-background-background">
-						{{ showDetails ? 'Hide Details' : 'Show Details' }}
+						Dismiss
 					</button>
 				</div>
-			}
-			<div
-				class="tw-rounded-sm tw-border tw-border-background-background tw-p-1">
-				<button
-					mat-button
-					(click)="closeSnackbar()"
-					class="tw-text-background-background">
-					Dismiss
-				</button>
 			</div>
 		</div>
 	}

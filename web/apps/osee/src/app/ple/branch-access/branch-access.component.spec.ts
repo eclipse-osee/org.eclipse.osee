@@ -21,7 +21,38 @@ import { provideRouter } from '@angular/router';
 import { HelpTopicRegistryService } from '@osee/shared/components';
 import { BranchRoutedUIService } from '@osee/shared/services';
 import { branchRoutedUiServiceMock } from '@osee/shared/testing';
-import { BranchAccessComponent } from './branch-access.component';
+import {
+	BranchAccessComponent,
+	summarizeServerError,
+} from './branch-access.component';
+
+describe('summarizeServerError', () => {
+	it('keeps the exception lines of a Java stack trace and drops its frames', () => {
+		const body = [
+			'java.lang.NullPointerException',
+			'',
+			'   "Cannot read field "accessControlListCache" because "this.cache" is null"',
+			'',
+			'   at org.eclipse.osee.orcs.core.internal.access.AccessStoreOperations.setPermission(AccessStoreOperations.java:67)',
+			'   at org.eclipse.osee.framework.core.access.AbstractAccessControlService.setPermission(AbstractAccessControlService.java:176)',
+		].join('\n');
+		expect(summarizeServerError({ error: body })).toBe(
+			'java.lang.NullPointerException\n"Cannot read field "accessControlListCache" because "this.cache" is null"'
+		);
+	});
+
+	it('caps a very long message', () => {
+		const summary = summarizeServerError({ error: 'x'.repeat(5000) });
+		expect(summary.length).toBeLessThanOrEqual(301);
+	});
+
+	it('falls back to the client message when there is no text body', () => {
+		expect(
+			summarizeServerError({ error: null, message: 'Http failure' })
+		).toBe('Http failure');
+		expect(summarizeServerError({})).toBe('Unknown error');
+	});
+});
 
 describe('BranchAccessComponent', () => {
 	let fixture: ComponentFixture<BranchAccessComponent>;

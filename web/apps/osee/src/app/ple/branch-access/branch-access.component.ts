@@ -526,17 +526,38 @@ export class BranchAccessComponent {
 		request.pipe(take(1)).subscribe({
 			error: (err) => {
 				this.aclReload.next();
-				this.uiService.ErrorText = `Failed to ${action}: ${this.errorMessage(err)}`;
+				this.uiService.setErrorTextAndDetails(
+					`Failed to ${action}.`,
+					summarizeServerError(err)
+				);
 			},
 		});
 	}
+}
 
-	private errorMessage(err: unknown): string {
-		const response = err as { error?: unknown; message?: string };
-		return typeof response.error === 'string' && response.error !== ''
-			? response.error
-			: (response.message ?? 'Unknown error');
+const MAX_ERROR_DETAILS_LENGTH = 300;
+
+/**
+ * A short, readable reason for a failed request. Server exceptions return the full Java stack trace
+ * as the body; only its leading message lines are useful to a user, so frames are dropped and the
+ * text is capped.
+ */
+export function summarizeServerError(err: unknown): string {
+	const response = err as { error?: unknown; message?: string };
+	const body =
+		typeof response.error === 'string' ? response.error.trim() : '';
+	if (body === '') {
+		return response.message ?? 'Unknown error';
 	}
+	const summary = body
+		.split(/\r?\n/)
+		.map((line) => line.trim())
+		.filter((line) => line !== '' && !line.startsWith('at '))
+		.slice(0, 2)
+		.join('\n');
+	return summary.length > MAX_ERROR_DETAILS_LENGTH
+		? `${summary.slice(0, MAX_ERROR_DETAILS_LENGTH)}…`
+		: summary;
 }
 
 export default BranchAccessComponent;
