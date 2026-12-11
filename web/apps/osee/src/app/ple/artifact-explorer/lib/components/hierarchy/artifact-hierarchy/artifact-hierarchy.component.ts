@@ -37,6 +37,7 @@ import {
 	tap,
 } from 'rxjs';
 import { ATTRIBUTETYPEIDENUM } from '@osee/attributes/constants';
+import { ArtifactExplorerEditAccessService } from '../../../services/artifact-explorer-edit-access.service';
 import { ArtifactExplorerHttpService } from '../../../services/artifact-explorer-http.service';
 import { ArtifactExplorerTabService } from '../../../services/artifact-explorer-tab.service';
 import { ArtifactHierarchyArtifactsExpandedService } from '../../../services/artifact-hierarchy-artifacts-expanded.service';
@@ -68,6 +69,7 @@ export class ArtifactHierarchyComponent {
 	private changeNotification = inject(ArtifactChangeNotificationService);
 	private tabService = inject(ArtifactExplorerTabService);
 	private artifactIconService = inject(ArtifactIconService);
+	private editAccessService = inject(ArtifactExplorerEditAccessService);
 	private artifactsExpandedService = inject(
 		ArtifactHierarchyArtifactsExpandedService
 	);
@@ -197,14 +199,14 @@ export class ArtifactHierarchyComponent {
 		shareReplay({ bufferSize: 1, refCount: true })
 	);
 
-	// Child artifacts with branchType-aware editable flag
+	// Child artifacts with branch-aware editable flag
 
-	artifacts = combineLatest([this.children$, this.uiService.type]).pipe(
-		map(([children, branchType]) =>
-			children.map((artifact) => ({
-				...artifact,
-				editable: branchType !== 'baseline',
-			}))
+	artifacts = combineLatest([
+		this.children$,
+		this.editAccessService.branchEditable$,
+	]).pipe(
+		map(([children, editable]) =>
+			children.map((artifact) => ({ ...artifact, editable }))
 		),
 		shareReplay({ bufferSize: 1, refCount: true })
 	);

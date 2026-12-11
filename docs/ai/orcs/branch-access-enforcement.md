@@ -1,0 +1,60 @@
+---
+summary: "Branch access control (ACL) enforcement gap: server does not check branch permission on writes; unreachable baseline default; facts and constraints for the server-side enforcement feature"
+tags: [orcs, access-control, acl, branch, security, transactions]
+fileMatch: "**/access/operation/BranchAclOperations*,**/AbstractAccessControlService*,**/orcs/core/internal/access/**,**/TxCallableFactory*,**/TransactionEndpointImpl*,**/OrcsBranchImpl*,**/BranchEndpointImpl*"
+---
+
+# Branch Access Enforcement (Open Gap)
+
+Branch ACL entries (`OSEE_BRANCH_ACL`) currently control what the **web UI** allows, not what the
+server accepts. This doc records verified facts for the follow-up feature that adds server-side
+enforcement. Update it when that feature lands.
+
+## Verified Facts
+
+- **No Write Check On Commits** - `POST /orcs/txs` (`TransactionEndpointImpl`) and the ORCS
+  transaction code (`orcs.core/.../internal/transaction`) never call the access control service.
+  Any authenticated client can write to any branch through the API regardless of its entries.
+- **Few Server Callers** - the only server-side permission checks found are ATS `AtsStoreServiceImpl`
+  (`hasArtifactPermission` WRITE for read-only display), `MimUserPreferenceEndpointImpl`
+  (`hasBranchPermission`), and `AccessControlServiceImpl.isReadOnly`. None gate writes.
+- **Unreachable Baseline Default** - `BranchAclOperations.getBranchPermission` intends "a baseline
+  other than Common with no entries is READ", but tests `accessObject == null`.
+  `BranchAccessObject.valueOf` never returns null, so that branch never runs and an entry-less
+  branch of **any** type resolves to FULLACCESS via `AccessRankOperations.acquirePermissionRank`.
+  This code is in `framework.core` and is shared by the server and the desktop (IDE) client.
+- **Web Workaround** - `BranchEndpointImpl.getEffectiveBranchAccess` applies the baseline default
+  itself (`isUnrestrictedBaseline`), so the web shows entry-less baselines as read-only while the
+  IDE and other server checks still see FULLACCESS. This disagreement is intentional until
+  enforcement lands; enforcement should move the rule into `BranchAclOperations` and delete the
+  workaround.
+- **Common Is Exempt** - `AccessStoreOperations.setPermission` refuses ACLs on Common. Common stays
+  open to every user (ATS writes there); the web limits explorer edits on Common to Osee Admins in
+  the UI only.
+- **ACL Writes Are Cached** - the server's `AccessCache` is loaded once. All branch ACL writes now go
+  through `OrcsBranchImpl.setBranchPermission` / `removeBranchPermission` (and inherited copies on
+  `createBranch`), which reload the cache and fire the `access_changed` web event. Branch purge
+  (`AccessControlServiceImpl.removePermissions`) still deletes in SQL without a reload; harmless
+  because the branch is gone.
+
+## Constraints For The Enforcement Feature
+
+- **Chokepoint** - enforce at the commit chokepoint every write path uses (see
+  `TxCallableFactory` and `TransactionCommitTopic` in `docs/ai/web/sse-real-time.md`), not per
+  endpoint, so REST, ATS, MIM, and internal writers are all covered.
+- **Required Bypasses** - the system user (`SystemUser.OseeSystem`) and server-internal jobs,
+  database initialization (`OseeProperties.isInDbInit()`), and demo data population, which write
+  to baselines before any entries exist.
+- **Common** - writes to Common must keep working for all users.
+- **IDE** - the IDE commits through the server too; decide whether its existing client-side checks
+  and the server check must agree, and fix the shared baseline default in the same change.
+- **Failure Mode** - reject with a 403 whose message names the branch and the missing permission,
+  so web clients can surface it (the explorer already shows `uiService.ErrorText`).
+
+## Tests To Add With Enforcement
+
+- **Rejected Before Grant** - extend
+  `web/apps/osee/playwright/specs/artifact-explorer/tests/branch-access-sse.e2e-spec.ts`: a write by
+  the restricted user before the grant must fail. That spec currently proves UI gating only.
+- **Integration** - `BranchEndpointTest` / transaction endpoint tests for allowed, denied, Common,
+  system-user, and db-init cases.

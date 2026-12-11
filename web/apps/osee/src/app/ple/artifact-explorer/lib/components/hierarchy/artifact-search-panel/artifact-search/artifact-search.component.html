@@ -126,7 +126,12 @@
 		@if ({ count: searchResultsCount | async }; as _count) {
 			@if (paginatedSearchResults | async; as _currentResults) {
 				@if (!useCount() || _count.count !== null) {
-					<div class="tw-min-h-0 tw-flex-1 tw-overflow-auto">
+					<div
+						class="tw-min-h-0 tw-flex-1 tw-overflow-auto"
+						cdkDropList
+						cdkDropListSortingDisabled
+						[cdkDropListConnectedTo]="relationDropLists()"
+						[cdkDropListEnterPredicate]="rejectDrops">
 						<osee-paginated-mat-list
 							[allItems]="allSearchResults()"
 							[currentPageItems]="_currentResults"
@@ -135,11 +140,23 @@
 							(paginate)="nextPage()">
 							<ng-template let-item>
 								<button
+									cdkDrag
+									[cdkDragData]="item"
 									class="tw-flex tw-size-full tw-items-center tw-gap-2 tw-text-left"
 									(click)="selectSearchResult(item)"
 									(contextmenu)="
 										openContextMenu($event, item)
 									">
+									<!-- A fixed-size preview: the row itself is size-full, which would make the clone viewport-sized. -->
+									<div
+										*cdkDragPreview
+										class="tw-flex tw-items-center tw-gap-2 tw-rounded-md tw-bg-background-card tw-px-3 tw-py-2 tw-text-foreground-base tw-shadow-lg">
+										<mat-icon
+											[class]="getIconClasses(item.icon)"
+											>{{ item.icon.icon }}</mat-icon
+										>
+										{{ item.name }}
+									</div>
 									<mat-icon
 										[class]="getIconClasses(item.icon)"
 										>{{ item.icon.icon }}</mat-icon

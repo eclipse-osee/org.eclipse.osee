@@ -77,7 +77,7 @@
 				[users]="presence.users()"
 				class="tw-pr-2" />
 		}
-		@if (activeSection() === 'attributes' && tab().artifact.editable) {
+		@if (activeSection() === 'attributes' && editable()) {
 			<div
 				class="tw-flex tw-items-center tw-gap-1"
 				oseeHelpAnchor="attr-toolbar">
@@ -120,7 +120,7 @@
 	</div>
 	<div [class.tw-hidden]="activeSection() !== 'relations'">
 		<osee-relations-editor-panel
-			[editable]="tab().artifact.editable"
+			[editable]="editable()"
 			[artifactId]="tab().artifact.id"
 			[branchId]="tab().branchId"
 			[viewId]="tab().viewId"

@@ -24,6 +24,7 @@ export const ciNavigationStructure: navigationElement[] = [
 	// Level-1
 	{
 		label: 'Zenith',
+		section: 'Applications',
 		cypressLabel: 'ci',
 		pageTitle: 'Zenith',
 		isDropdown: true,

@@ -58,6 +58,7 @@ public class AccessControlServiceImpl extends AbstractAccessControlService {
       this.tokenService = orcsApi.tokenService();
       this.jdbcClient = orcsApi.getJdbcService().getClient();
       setStoreOperations(new AccessStoreOperations(orcsApi));
+      storeOps.setCache(cache);
    }
 
    @Override

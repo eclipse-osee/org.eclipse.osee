@@ -50,7 +50,9 @@ public enum WebBranchChangeType {
    /** A branch was physically purged (DTC {@code PURGED}). Web use: same as deleted. */
    PURGED("purged"),
    /** Update-from-parent branch swap (web-specific; carries {@code newBranchId}). Web use: re-point views old&rarr;new. */
-   REBASELINED("rebaselined");
+   REBASELINED("rebaselined"),
+   /** The branch's access control list changed (web-specific). Web use: re-GET the user's effective access. */
+   ACCESS_CHANGED("access_changed");
 
    private final String webValue;
 

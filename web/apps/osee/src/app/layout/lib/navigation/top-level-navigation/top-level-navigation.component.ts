@@ -15,13 +15,8 @@ import { NavigationEnd, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { AsyncPipe, NgClass, NgTemplateOutlet } from '@angular/common';
-import { MatDivider } from '@angular/material/divider';
 import { MatIcon } from '@angular/material/icon';
-import {
-	MatListItem,
-	MatListItemIcon,
-	MatNavList,
-} from '@angular/material/list';
+import { MatListItem, MatNavList } from '@angular/material/list';
 import { MatToolbar } from '@angular/material/toolbar';
 import { RouterLink } from '@angular/router';
 import { UserDataAccountService } from '@osee/auth';
@@ -42,8 +37,6 @@ import { filter, from, iif, of, reduce, switchMap } from 'rxjs';
 		MatNavList,
 		MatListItem,
 		MatIcon,
-		MatListItemIcon,
-		MatDivider,
 	],
 })
 export class TopLevelNavigationComponent {

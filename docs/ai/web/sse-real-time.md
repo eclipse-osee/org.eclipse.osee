@@ -297,6 +297,7 @@ relayed (nothing to fetch mid-operation).
 | `deleted` | `DELETED` | Remove from lists; **close tabs / navigate away** -- do not re-GET (404s). |
 | `purged` | `PURGED` | Same as `deleted` (branch physically gone). |
 | `rebaselined` | (web-specific; carries `newBranchId`) | Re-point views old->new working branch. |
+| `access_changed` | (web-only; not relayed to desktop) | Re-GET the user's effective access (`BranchAccessService`). Fired by `OrcsBranchImpl` after every branch ACL write, once the access cache is reloaded. |
 
 `created`/`deleted`/`purged`/`renamed`/`archived`/`unarchived`/`type_changed`/`rebaselined` are
 **list-affecting** -- `BranchChangeEventService.listAffectingChanges$` emits on them so branch
