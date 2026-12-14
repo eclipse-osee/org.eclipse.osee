@@ -164,8 +164,8 @@ public class OrcsBranchImpl implements OrcsBranch {
          branchData.setFromTransaction(txData);
          branchStore.createBranch(branchData, userService, orcsApi.tokenService());
          if (branchData.isInheritAccess()) {
-            // The parent's ACL rows were copied in SQL; reload so access checks see them.
-            orcsApi.getAccessControlService().reloadCache();
+            // The parent's ACL rows were copied in SQL; refresh so access checks see them.
+            orcsApi.getAccessControlService().refreshBranchAccess(branchData.getBranch());
          }
       }
       if (!branchData.getCategories().isEmpty()) {
@@ -295,13 +295,14 @@ public class OrcsBranchImpl implements OrcsBranch {
 
    @Override
    public void removeBranchPermission(ArtifactId subject, BranchId branch) {
-      branchStore.removeBranchPermission(subject, branch);
-      onBranchAccessChanged(branch);
+      if (branchStore.removeBranchPermission(subject, branch) > 0) {
+         onBranchAccessChanged(branch);
+      }
    }
 
-   /** ACL rows are written in SQL, so the access cache is reloaded before clients are told to re-check. */
+   /** ACL rows are written in SQL, so the branch's cache entries are refreshed before clients re-check. */
    private void onBranchAccessChanged(BranchId branch) {
-      orcsApi.getAccessControlService().reloadCache();
+      orcsApi.getAccessControlService().refreshBranchAccess(branch);
       postBranchChangeEvent(branch, WebBranchChangeType.ACCESS_CHANGED.getWebValue());
    }
 

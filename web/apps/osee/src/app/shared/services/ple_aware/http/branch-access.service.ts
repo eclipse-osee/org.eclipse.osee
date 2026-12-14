@@ -23,6 +23,7 @@ import {
 import {
 	catchError,
 	EMPTY,
+	finalize,
 	merge,
 	Observable,
 	of,
@@ -80,6 +81,8 @@ export class BranchAccessService {
 						catchError(() => of(undefined))
 					)
 				),
+				// Forget the branch once its last watcher leaves, so the map does not grow per branch visited.
+				finalize(() => this.effectiveAccessByBranch.delete(branchId)),
 				shareReplay({ bufferSize: 1, refCount: true })
 			);
 			this.effectiveAccessByBranch.set(branchId, watch);

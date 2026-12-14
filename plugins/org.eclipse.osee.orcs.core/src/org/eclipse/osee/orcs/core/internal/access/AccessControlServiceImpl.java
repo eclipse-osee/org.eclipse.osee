@@ -14,12 +14,15 @@ package org.eclipse.osee.orcs.core.internal.access;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.eclipse.osee.framework.core.OrcsTokenService;
 import org.eclipse.osee.framework.core.access.AbstractAccessControlService;
 import org.eclipse.osee.framework.core.access.AccessQueries;
 import org.eclipse.osee.framework.core.access.AccessTopicEventPayload;
+import org.eclipse.osee.framework.core.access.object.BranchAccessObject;
 import org.eclipse.osee.framework.core.data.ArtifactId;
 import org.eclipse.osee.framework.core.data.ArtifactReadable;
 import org.eclipse.osee.framework.core.data.ArtifactToken;
@@ -34,6 +37,7 @@ import org.eclipse.osee.framework.core.enums.CoreRelationTypes;
 import org.eclipse.osee.framework.core.enums.CoreUserGroups;
 import org.eclipse.osee.framework.core.enums.PermissionEnum;
 import org.eclipse.osee.framework.jdk.core.type.OseeCoreException;
+import org.eclipse.osee.framework.jdk.core.type.Pair;
 import org.eclipse.osee.framework.jdk.core.type.ResultSet;
 import org.eclipse.osee.framework.jdk.core.util.OseeProperties;
 import org.eclipse.osee.jdbc.JdbcClient;
@@ -58,7 +62,6 @@ public class AccessControlServiceImpl extends AbstractAccessControlService {
       this.tokenService = orcsApi.tokenService();
       this.jdbcClient = orcsApi.getJdbcService().getClient();
       setStoreOperations(new AccessStoreOperations(orcsApi));
-      storeOps.setCache(cache);
    }
 
    @Override
@@ -85,7 +88,8 @@ public class AccessControlServiceImpl extends AbstractAccessControlService {
 
    @Override
    public boolean isOseeAdmin() {
-      return orcsApi.userService().getUserGroup(CoreUserGroups.OseeAdmin).isCurrentUserMember();
+      // UserGroupImpl.isCurrentUserMember() is unsupported on the server; requireRole uses this same check.
+      return orcsApi.userService().getMyUserGroups().contains(CoreUserGroups.OseeAdmin);
    }
 
    @Override
@@ -163,6 +167,41 @@ public class AccessControlServiceImpl extends AbstractAccessControlService {
          }
       };
       jdbcClient.runQuery(consumer, AccessQueries.GET_ALL_BRANCH_ACCESS_CONTROL_LIST);
+   }
+
+   /**
+    * Applies the branch's current rows to the cache in place: entries are added or updated before stale
+    * ones are removed, so a branch with entries never looks entry-less (FULLACCESS) mid-refresh. Cheaper
+    * than {@link #reloadCache()}, which clears every map and re-reads both ACL tables.
+    */
+   @Override
+   public synchronized void refreshBranchAccess(BranchId branchId) {
+      ensurePopulated();
+      BranchToken branch = orcsApi.getQueryFactory().branchQuery().andId(branchId).getOneOrSentinel();
+      if (branch.isInvalid()) {
+         return;
+      }
+      Map<ArtifactId, Pair<PermissionEnum, ArtifactTypeToken>> rows = new HashMap<>();
+      jdbcClient.runQuery(stmt -> rows.put(ArtifactId.valueOf(stmt.getLong("privilege_entity_id")),
+         new Pair<>(PermissionEnum.getPermission(stmt.getInt("permission_id")),
+            tokenService.getArtifactType(stmt.getLong("art_type_id")))),
+         AccessQueries.GET_BRANCH_ACCESS_CONTROL_LIST, branchId);
+      BranchAccessObject accessObject = BranchAccessObject.valueOf(branch);
+      Collection<ArtifactId> cachedSubjects = cache.objectToSubjectCache.getValues(accessObject);
+      Set<ArtifactId> cached = cachedSubjects == null ? new HashSet<>() : new HashSet<>(cachedSubjects);
+      rows.forEach((subject, row) -> {
+         if (cached.contains(subject)) {
+            cache.accessControlListCache.put(subject.getId(), accessObject, row.getFirst());
+         } else {
+            brchAclOps.populateBranchAccessControlListEntry(subject, row.getSecond(), branch, row.getFirst());
+         }
+      });
+      for (ArtifactId subject : cached) {
+         if (!rows.containsKey(subject)) {
+            cache.accessControlListCache.remove(subject.getId(), accessObject);
+            cache.objectToSubjectCache.removeValue(accessObject, subject);
+         }
+      }
    }
 
    @Override

@@ -1,5 +1,5 @@
 /*********************************************************************
- * Copyright (c) 2025 Boeing
+ * Copyright (c) 2026 Boeing
  *
  * This program and the accompanying materials are made
  * available under the terms of the Eclipse Public License 2.0
@@ -10,12 +10,13 @@
  * Contributors:
  *     Boeing - initial API and implementation
  **********************************************************************/
-import { Injectable, Signal, inject } from '@angular/core';
+import { Injectable, Signal, computed, inject } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { UserDataAccountService } from '@osee/auth';
 import { BranchAccessService, UiService } from '@osee/shared/services';
 import { branchAccessInfo, COMMON_BRANCH_ID } from '@osee/shared/types';
 import { UserRoles } from '@osee/shared/types/auth';
+import { isValidBranchId } from '@osee/shared/utils';
 import {
 	combineLatest,
 	distinctUntilChanged,
@@ -30,6 +31,8 @@ import {
 export type branchAccessState =
 	| { loaded: false }
 	| { loaded: true; info: branchAccessInfo | undefined };
+
+const CHECKING_ACCESS = 'Checking branch access.';
 
 /**
  * Single source of truth for whether the artifact explorer allows edits on a branch. The server's
@@ -56,7 +59,7 @@ export class ArtifactExplorerEditAccessService {
 
 	/** Empty when `branchId` is editable; otherwise the reason it is not. */
 	readOnlyReasonFor$(branchId: string): Observable<string> {
-		if (!ArtifactExplorerEditAccessService.isSelectable(branchId)) {
+		if (!isValidBranchId(branchId)) {
 			return of('No branch is selected.');
 		}
 		return combineLatest([
@@ -78,17 +81,23 @@ export class ArtifactExplorerEditAccessService {
 	}
 
 	/**
-	 * Live editability of the branch `branchId` names, e.g. an editor tab's branch, which can
-	 * differ from the selected branch. Must be called in an injection context.
+	 * Live read-only reason for the branch `branchId` names, e.g. an editor tab's branch, which can
+	 * differ from the selected branch. Must be called in an injection context. Each caller gets its
+	 * own pipeline; the HTTP fetch is shared per branch in {@link BranchAccessService}.
 	 */
-	editableFor(branchId: Signal<string>): Signal<boolean> {
+	readOnlyReasonFor(branchId: Signal<string>): Signal<string> {
 		return toSignal(
 			toObservable(branchId).pipe(
-				switchMap((id) => this.readOnlyReasonFor$(id)),
-				map((reason) => reason === '')
+				switchMap((id) => this.readOnlyReasonFor$(id))
 			),
-			{ initialValue: false }
+			{ initialValue: CHECKING_ACCESS }
 		);
+	}
+
+	/** Live editability of `branchId`; see {@link readOnlyReasonFor}. */
+	editableFor(branchId: Signal<string>): Signal<boolean> {
+		const reason = this.readOnlyReasonFor(branchId);
+		return computed(() => reason() === '');
 	}
 
 	/** Empty when the selected branch is editable; otherwise the reason it is not. */
@@ -104,7 +113,7 @@ export class ArtifactExplorerEditAccessService {
 	);
 
 	readonly readOnlyReason = toSignal(this.readOnlyReason$, {
-		initialValue: 'Checking branch access.',
+		initialValue: CHECKING_ACCESS,
 	});
 
 	readonly branchEditable = toSignal(this.branchEditable$, {
@@ -117,7 +126,7 @@ export class ArtifactExplorerEditAccessService {
 		state: branchAccessState
 	): string {
 		if (!state.loaded) {
-			return 'Checking branch access.';
+			return CHECKING_ACCESS;
 		}
 		if (!state.info) {
 			return 'Branch access could not be determined.';
@@ -129,9 +138,5 @@ export class ArtifactExplorerEditAccessService {
 			return 'Only OSEE admins can edit the Common branch.';
 		}
 		return '';
-	}
-
-	private static isSelectable(branchId: string): boolean {
-		return branchId !== '' && branchId !== '-1' && branchId !== '0';
 	}
 }

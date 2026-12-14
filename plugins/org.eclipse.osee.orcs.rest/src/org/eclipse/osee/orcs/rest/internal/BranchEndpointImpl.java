@@ -897,18 +897,22 @@ public class BranchEndpointImpl implements BranchEndpoint {
 
    @Override
    public void setBranchPermission(ArtifactId subject, BranchId branch, PermissionEnum permission) {
-      branchOps.setBranchPermission(subject, branch, permission);
+      // Legacy IDE path: keeps the IDE's rule (Osee Access Admin, or full access on a branch with entries).
+      Branch branchToken = requireNotCommon(branch);
+      IAccessControlService accessService = orcsApi.getAccessControlService();
+      XResultData rd = accessService.isModifyAccessEnabled(accessService.getUser(), branchToken, new XResultData());
+      if (rd.isErrors()) {
+         throw new ForbiddenException(rd.toString());
+      }
+      branchOps.setBranchPermission(getAclSubject(subject), branchToken, permission);
    }
 
    @Override
    public BranchAccessInfo getEffectiveBranchAccess(BranchId branch) {
       IAccessControlService accessService = orcsApi.getAccessControlService();
       Branch branchToken = getBranchById(branch);
-      boolean canModifyAccess =
-         accessService.isModifyAccessEnabled(accessService.getUser(), branchToken, new XResultData()).isSuccess();
-      // Web-only rule: a baseline (other than Common) with no entries is read-only. The shared
-      // default in BranchAclOperations is meant to do this but its check is unreachable, and it
-      // is left alone so IDE behavior does not change. Server-side write enforcement is pending.
+      boolean canModifyAccess = accessService.isOseeAdmin() && CoreBranches.COMMON.notEqual(branchToken);
+      // Web-only baseline default; see docs/ai/orcs/branch-access-enforcement.md.
       if (isUnrestrictedBaseline(branchToken, accessService)) {
          return new BranchAccessInfo(PermissionEnum.READ, false, canModifyAccess);
       }
@@ -925,6 +929,7 @@ public class BranchEndpointImpl implements BranchEndpoint {
 
    @Override
    public List<BranchAclEntry> getBranchAcl(BranchId branch) {
+      requireOseeAdmin();
       List<BranchAclEntry> entries = new ArrayList<>();
       for (AccessControlData data : orcsApi.getAccessControlService().getAccessControlList(getBranchById(branch))) {
          entries.add(
@@ -939,6 +944,7 @@ public class BranchEndpointImpl implements BranchEndpoint {
       orcsApi.getAccessControlService().setPermission(getAclSubject(subjectId), branchToken, permission);
    }
 
+   /** Idempotent: removing an entry that is already gone succeeds. */
    @Override
    public void removeBranchAcl(BranchId branch, ArtifactId subjectId) {
       Branch branchToken = requireModifyAccess(branch);
@@ -949,12 +955,11 @@ public class BranchEndpointImpl implements BranchEndpoint {
             return;
          }
       }
-      throw new NotFoundException(String.format("No access entry for subject %s on branch %s", subjectId.getIdString(),
-         branchToken.toStringWithId()));
    }
 
    @Override
    public List<BranchAclSubject> searchBranchAclSubjects(String filter) {
+      requireOseeAdmin();
       List<BranchAclSubject> subjects = new ArrayList<>(findAclSubjects(CoreArtifactTypes.UserGroup, filter));
       // Users are numerous, so they are only searched once the filter is specific enough.
       if (Strings.isValid(filter) && filter.trim().length() >= ACL_USER_FILTER_MIN_LENGTH) {
@@ -969,22 +974,29 @@ public class BranchEndpointImpl implements BranchEndpoint {
          query = query.and(CoreAttributeTypes.Name, filter.trim(), QueryOption.CONTAINS_MATCH_OPTIONS);
       }
       boolean group = CoreArtifactTypes.UserGroup.equals(subjectType);
-      return query.asArtifactTokens().stream().limit(ACL_SUBJECT_LIMIT).map(
+      return query.isOnPage(1, ACL_SUBJECT_LIMIT).asArtifactTokens().stream().map(
          subject -> new BranchAclSubject(subject.getIdString(), subject.getName(), group)).collect(
             Collectors.toList());
    }
 
    private Branch requireModifyAccess(BranchId branchId) {
+      Branch branch = requireNotCommon(branchId);
+      requireOseeAdmin();
+      return branch;
+   }
+
+   private Branch requireNotCommon(BranchId branchId) {
       Branch branch = getBranchById(branchId);
       if (CoreBranches.COMMON.equals(branch)) {
          throw new BadRequestException("Access can not be set on the Common branch.");
       }
-      IAccessControlService accessService = orcsApi.getAccessControlService();
-      XResultData rd = accessService.isModifyAccessEnabled(accessService.getUser(), branch, new XResultData());
-      if (rd.isErrors()) {
-         throw new ForbiddenException(rd.toString());
-      }
       return branch;
+   }
+
+   private void requireOseeAdmin() {
+      if (!orcsApi.getAccessControlService().isOseeAdmin()) {
+         throw new ForbiddenException("Viewing or changing branch access requires the Osee Admin role.");
+      }
    }
 
    private ArtifactToken getAclSubject(ArtifactId subjectId) {
@@ -999,6 +1011,7 @@ public class BranchEndpointImpl implements BranchEndpoint {
       }
       return subject;
    }
+
    @Override
    public Response associateBranchToArtifact(BranchId branchId, ArtifactId artifact) {
       Branch branch = getBranchById(branchId);

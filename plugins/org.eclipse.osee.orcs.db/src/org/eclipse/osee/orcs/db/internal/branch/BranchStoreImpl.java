@@ -272,8 +272,8 @@ public class BranchStoreImpl implements BranchDataStore {
    }
 
    @Override
-   public void removeBranchPermission(ArtifactId subject, BranchId branch) {
-      jdbcClient.runPreparedUpdate(DELETE_BRANCH_ACL, subject, branch);
+   public int removeBranchPermission(ArtifactId subject, BranchId branch) {
+      return jdbcClient.runPreparedUpdate(DELETE_BRANCH_ACL, subject, branch);
    }
 
    public void setDataLoaderFactory(DataLoaderFactory dataLoaderFactory) {

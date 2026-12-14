@@ -175,7 +175,7 @@ import { catchError, EMPTY, filter, of, switchMap, take, tap } from 'rxjs';
 							<button
 								mat-button
 								class="tw-w-full tw-justify-start tw-text-foreground-text disabled:tw-opacity-50"
-								matTooltip="View and manage who can access this branch"
+								matTooltip="View and manage who can access this branch."
 								aria-label="Branch Access">
 								<mat-icon class="material-icons-outlined"
 									>lock</mat-icon

@@ -107,8 +107,7 @@ public class AccessStoreOperations implements IAccessStoreOperations {
 
          orcsApi.getBranchOps().setBranchPermission(data.getSubject(), branchAccessObject.getBranch(),
             data.getPermission());
-
-         cache.cacheAccessControlData(data);
+         // OrcsBranchImpl re-reads the branch's rows into the cache; caching again would duplicate the subject.
 
          AccessTopicEventPayload event = new AccessTopicEventPayload();
          event.setBranch(branchAccessObject.getBranch());
@@ -176,7 +175,11 @@ public class AccessStoreOperations implements IAccessStoreOperations {
       if (accessControlledObject instanceof ArtifactAccessObject) {
          accessControlledObject.removeFromCache();
       }
-      cache.deCacheAccessControlData(data);
+      // A branch row removed from the database is re-read into the cache by OrcsBranchImpl. De-caching
+      // again would also drop the subject group's memberships, which other branches rely on.
+      if (!(removeFromDb && accessControlledObject.isBranch())) {
+         cache.deCacheAccessControlData(data);
+      }
 
       AccessTopicEventPayload event = new AccessTopicEventPayload();
       event.setBranch(accessControlledObject.getBranch());

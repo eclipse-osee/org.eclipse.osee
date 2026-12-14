@@ -1,7 +1,7 @@
 ---
 summary: "Artifact explorer architecture: layout, hierarchy, tabs, auto-saving editors, relations, history, path expansion, refresh patterns"
 tags: [artifact-explorer, attributes, gamma, history, persisted-editors, relations, hierarchy, tabs]
-fileMatch: "**/ple/artifact-explorer/**,**/ArtifactWithRelations*,**/artifact-with-relations/**,**/ple/branch-access/**,**/BranchEndpoint*"
+fileMatch: "**/ple/artifact-explorer/**,**/ArtifactWithRelations*,**/artifact-with-relations/**,**/ple/branch-access/**"
 ---
 
 # Artifact Explorer
@@ -243,17 +243,22 @@ Editability is **live and per branch**. `editableFor(branchIdSignal)` backs ever
 
 ## Branch Access Page
 
-`/ple/branch-access?branchId=&branchType=` (linked from Branch Management) lists and edits branch ACL entries. Reads are open. Changes are checked server-side by `isModifyAccessEnabled` (Osee Access Admin, or full access on a branch that already has entries); the page only mirrors that via `canModifyAccess`. Osee Admin (`OSEE_ADMIN`) is a different role and does not allow changing access; only the Osee Access Admin group can add a branch's first entry. The header help button opens topic `branch-access` (`assets/help/branch-access/overview.md`), which explains this; keep it in sync with the server rules.
+`/ple/branch-access?branchId=&branchType=` (navigator and Branch Management) shows the user's own access to everyone. Listing entries, searching users/groups, and changing entries **require the Osee Admin role** (`requireOseeAdmin` in `BranchEndpointImpl`); `canModifyAccess` is `isOseeAdmin()` and is false on Common. Osee Access Admin does **not** grant this in the web. The header help button opens topic `branch-access` (`assets/help/branch-access/overview.md`); keep it in sync with these rules.
+
+- **Permission choices** - Read, Write, Full Access, Deny. `AccessCache` skips USER_LOCK for branches, so Lock is not offered; an entry set elsewhere is still shown as is.
+- **Confirmation** - remove always confirms; lowering a permission confirms when it is the user's own entry or the last Full Access entry (`BranchAccessConfirmDialogComponent`).
+- **Errors** - short text via `setErrorTextAndDetails`, server details summarized by `summarizeServerError` (`@osee/shared/utils`).
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET | `/orcs/branches/{id}/access/effective` | Current user's permission, `canWrite`, `canModifyAccess` |
-| GET | `/orcs/branches/{id}/acl` | ACL entries |
-| PUT | `/orcs/branches/{id}/acl/{subject}/{permission}` | Add or change an entry |
-| DELETE | `/orcs/branches/{id}/acl/{subject}` | Remove an entry |
-| GET | `/orcs/branches/acl-subjects?filter=` | Search user groups and users (users need 2+ characters) |
+| GET | `/orcs/branches/{id}/access/effective` | Current user's permission, `canWrite`, `canModifyAccess` (open to all) |
+| GET | `/orcs/branches/{id}/acl` | ACL entries (Osee Admin) |
+| PUT | `/orcs/branches/{id}/acl/{subject}/{permission}` | Add or change an entry (Osee Admin) |
+| DELETE | `/orcs/branches/{id}/acl/{subject}` | Remove an entry; idempotent (Osee Admin) |
+| GET | `/orcs/branches/acl-subjects?filter=` | Search groups and users, max 50 each (Osee Admin) |
 
-The older `GET /orcs/branches/{id}/access` and `POST .../permission/{permission}/{subject}` are unchanged. The POST has no authorization check and writes straight to the database, bypassing the ACL cache; prefer the PUT above.
+The older `GET /orcs/branches/{id}/access` is unchanged. The older `POST .../permission/{permission}/{subject}` is used by the desktop client, so it keeps the IDE's rule (`isModifyAccessEnabled`: Osee Access Admin, or Full Access on a branch with entries) and now also validates the subject and rejects Common. Like every branch ACL write it goes through `OrcsBranchImpl`, which refreshes the branch's cache entries (`refreshBranchAccess`, in place) and fires `access_changed`.
+
 ## Relations Editor
 
 ### Component: `RelationsEditorPanelComponent`

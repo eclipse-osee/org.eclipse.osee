@@ -26,7 +26,7 @@ import {
  * Branch access changes reach an already-open explorer live (SSE `access_changed` branch event,
  * GET-on-notify of the user's effective access) -- no reload.
  *
- * Joe (Osee Access Admin) grants Kay (no admin roles) Write on a baseline branch from the Branch
+ * Jason (Osee Admin) grants Kay (no admin roles) Write on a baseline branch from the Branch
  * Access page. Kay already has that branch open with an artifact in the editor: it starts read-only
  * (the web treats a baseline with no entries as read-only) and must become editable in place, and
  * the edit must save. The server does not yet enforce branch entries on writes, so this proves
@@ -62,9 +62,9 @@ test.describe('Branch access changes apply live (SSE, two users)', () => {
 		);
 
 		const kay = await userPage(DEMO_USERS.kay);
-		const joe = await userPage(DEMO_USERS.joe);
+		const jason = await userPage(DEMO_USERS.jason);
 		kay.setDefaultTimeout(20000);
-		joe.setDefaultTimeout(20000);
+		jason.setDefaultTimeout(20000);
 
 		// Kay opens the baseline and an artifact in the editor.
 		await navigateToArtifactExplorer(kay);
@@ -85,38 +85,41 @@ test.describe('Branch access changes apply live (SSE, two users)', () => {
 		// Precondition: read-only. Asserted, not assumed, so a change in branch defaults fails here.
 		await expect(nameInput).toBeDisabled();
 
-		// Joe opens the Branch Access page for the same branch.
-		await joe.goto(
+		// Jason opens the Branch Access page for the same branch.
+		await jason.goto(
 			`/ple/branch-access?branchId=${branchId}&branchType=baseline`
 		);
 		await expect(
-			joe.getByText('Your access on this branch:')
+			jason.getByText('Your access on this branch:')
 		).toBeVisible();
 
-		// GET-on-notify has no replay: Kay must be connected before Joe changes access.
+		// GET-on-notify has no replay: Kay must be connected before Jason changes access.
 		await waitForPageReadyForSse(kay);
-		await waitForPageReadyForSse(joe);
+		await waitForPageReadyForSse(jason);
 
-		// Joe grants Kay Write. The search is debounced, so type per character.
-		const subjectInput = joe.getByRole('combobox', {
+		// Jason grants Kay Write. The search is debounced, so type per character.
+		const subjectInput = jason.getByRole('combobox', {
 			name: 'User or Group',
 		});
 		await expect(subjectInput).toBeEnabled();
 		await subjectInput.click();
 		await subjectInput.pressSequentially(DEMO_USERS.kay.name);
-		const kayOption = joe
+		const kayOption = jason
 			.getByRole('option')
 			.filter({ hasText: DEMO_USERS.kay.name })
 			.first();
 		await expect(kayOption).toBeVisible();
 		await kayOption.click();
 		await openSelectAndChooseOption(
-			joe.getByRole('combobox', { name: 'Permission', exact: true }),
-			joe.getByRole('option', { name: 'Write', exact: true })
+			jason.getByRole('combobox', { name: 'Permission', exact: true }),
+			jason.getByRole('option', { name: 'Write', exact: true })
 		);
-		const addButton = joe.getByRole('button', { name: 'Add', exact: true });
+		const addButton = jason.getByRole('button', {
+			name: 'Add',
+			exact: true,
+		});
 		await expect(addButton).toBeEnabled();
-		const granted = joe.waitForResponse(
+		const granted = jason.waitForResponse(
 			(res) =>
 				res.url().includes(`/orcs/branches/${branchId}/acl/`) &&
 				res.request().method() === 'PUT'
@@ -125,7 +128,7 @@ test.describe('Branch access changes apply live (SSE, two users)', () => {
 		// Void JAX-RS endpoint: success is 204 No Content, so accept any 2xx.
 		expect((await granted).ok()).toBe(true);
 		await expect(
-			joe.getByRole('cell', { name: DEMO_USERS.kay.name, exact: true })
+			jason.getByRole('cell', { name: DEMO_USERS.kay.name, exact: true })
 		).toBeVisible();
 
 		// Kay's already-open editor becomes editable live -- no reload, no reopen.
@@ -146,5 +149,35 @@ test.describe('Branch access changes apply live (SSE, two users)', () => {
 		await expect(
 			kay.locator('osee-artifact-tab-group').getByText(renamed).first()
 		).toBeVisible();
+	});
+
+	test('a user without the Osee Admin role sees their access but no entries or controls', async ({
+		request,
+		userPage,
+	}) => {
+		branchId = await createBranchViaApi(
+			request,
+			`AE Access No Admin ${Date.now()}`,
+			undefined,
+			'baseline'
+		);
+		const kay = await userPage(DEMO_USERS.kay);
+		kay.setDefaultTimeout(20000);
+
+		await kay.goto(
+			`/ple/branch-access?branchId=${branchId}&branchType=baseline`
+		);
+		await expect(
+			kay.getByText('Your access on this branch:')
+		).toBeVisible();
+		await expect(
+			kay.getByText('Only OSEE admins can view or change branch access.')
+		).toBeVisible();
+		await expect(
+			kay.getByRole('table', { name: 'Branch access entries' })
+		).toHaveCount(0);
+		await expect(
+			kay.getByRole('combobox', { name: 'User or Group' })
+		).toHaveCount(0);
 	});
 });

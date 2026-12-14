@@ -31,11 +31,8 @@ enforcement. Update it when that feature lands.
 - **Common Is Exempt** - `AccessStoreOperations.setPermission` refuses ACLs on Common. Common stays
   open to every user (ATS writes there); the web limits explorer edits on Common to Osee Admins in
   the UI only.
-- **ACL Writes Are Cached** - the server's `AccessCache` is loaded once. All branch ACL writes now go
-  through `OrcsBranchImpl.setBranchPermission` / `removeBranchPermission` (and inherited copies on
-  `createBranch`), which reload the cache and fire the `access_changed` web event. Branch purge
-  (`AccessControlServiceImpl.removePermissions`) still deletes in SQL without a reload; harmless
-  because the branch is gone.
+- **ACL Writes Are Cached** - the server's `AccessCache` is loaded once. All branch ACL writes go through `OrcsBranchImpl.setBranchPermission` / `removeBranchPermission` (and inherited copies on `createBranch`), which call `refreshBranchAccess(branch)`: the branch's rows are re-read and applied to the cache in place (adds and updates before removals), then the `access_changed` web event fires. The IDE keeps the interface default (full reload). Readers of the cache maps are still unsynchronized, a pre-existing limitation. Branch purge (`AccessControlServiceImpl.removePermissions`) still deletes in SQL without a refresh; harmless because the branch is gone.
+- **Web Roles** - in the web, listing, searching, and changing branch entries require **Osee Admin** (`BranchEndpointImpl.requireOseeAdmin`). The legacy `POST .../permission/...` endpoint used by the IDE keeps `isModifyAccessEnabled` (Osee Access Admin). Enforcement should settle on one rule for both.
 
 ## Constraints For The Enforcement Feature
 

@@ -13,9 +13,8 @@
 @if ({ text: errorText | async, details: errorDetails | async }; as error) {
 	@if (error.text !== '') {
 		<!-- Bounded so a long message or details can never push the snackbar (or Dismiss) off screen. -->
-		<div
-			class="tw-flex tw-max-w-[min(90vw,40rem)] tw-flex-col tw-gap-2"
-			role="alert">
+		<!-- No role="alert": MatSnackBar already announces its content in a live region. -->
+		<div class="tw-flex tw-max-w-[min(90vw,40rem)] tw-flex-col tw-gap-2">
 			<div
 				class="tw-max-h-[20vh] tw-overflow-auto tw-whitespace-pre-wrap tw-break-words">
 				{{ error.text }}

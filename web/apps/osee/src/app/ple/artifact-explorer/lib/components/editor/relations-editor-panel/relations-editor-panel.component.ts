@@ -70,12 +70,15 @@ export class RelationsEditorPanelComponent {
 	private tabService = inject(ArtifactExplorerTabService);
 	private currentTxService = inject(CurrentTransactionService);
 	private uiService = inject(UiService);
-	private editAccessService = inject(ArtifactExplorerEditAccessService);
 	private dialog = inject(MatDialog);
 	private artifactIconService = inject(ArtifactIconService);
 
 	artifactId = input.required<`${number}`>();
 	branchId = input.required<string>();
+	/** Why this tab's branch is read-only; the tab's branch can differ from the selected one. */
+	private readonly readOnlyReason = inject(
+		ArtifactExplorerEditAccessService
+	).readOnlyReasonFor(this.branchId);
 	viewId = input.required<string>();
 	editable = input.required<boolean>();
 	/** Shared artifact resource from parent (includes relations). */
@@ -122,7 +125,7 @@ export class RelationsEditorPanelComponent {
 	): void {
 		const droppedArt: artifactWithRelations = event.item.data;
 		if (!this.editable() || !this._hierarchyEditable()) {
-			const reason = this.editAccessService.readOnlyReason();
+			const reason = this.readOnlyReason();
 			this.uiService.ErrorText = reason
 				? `Relations can not be changed: ${reason}`
 				: 'Relations can not be changed on this artifact.';

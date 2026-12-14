@@ -46,7 +46,6 @@ import {
 } from 'rxjs';
 import { AdvancedArtifactSearchService } from '../../../../services/advanced-artifact-search.service';
 import { ArtifactExplorerHttpService } from '../../../../services/artifact-explorer-http.service';
-import { ArtifactExplorerEditAccessService } from '../../../../services/artifact-explorer-edit-access.service';
 import { ArtifactExplorerTabService } from '../../../../services/artifact-explorer-tab.service';
 import { RelationDropListRegistryService } from '../../../../services/relation-drop-list-registry.service';
 import { ArtifactHierarchyPathService } from '../../../../services/artifact-hierarchy-path.service';
@@ -93,7 +92,6 @@ export class ArtifactSearchComponent {
 	private advancedSearchService = inject(AdvancedArtifactSearchService);
 	private tabService = inject(ArtifactExplorerTabService);
 	private artifactIconService = inject(ArtifactIconService);
-	private editAccessService = inject(ArtifactExplorerEditAccessService);
 
 	/** Results can be dragged into the relations editor, which handles the drop. */
 	protected readonly relationDropLists = inject(
@@ -247,8 +245,9 @@ export class ArtifactSearchComponent {
 								tap((art) =>
 									this.tabService.addArtifactTab({
 										...art,
-										editable:
-											this.editAccessService.branchEditable(),
+										// Required by the type, but unused: editors read
+										// editability live (ArtifactExplorerEditAccessService).
+										editable: false,
 									})
 								)
 							)

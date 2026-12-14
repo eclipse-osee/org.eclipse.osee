@@ -646,6 +646,52 @@ public class BranchEndpointTest {
       Assert.assertEquals(PermissionEnum.FULLACCESS, access.getPermission()); // no permissions set gives full access
       Assert.assertTrue(access.isCanWrite());
    }
+
+   @Test
+   public void entrylessBaselineIsReadOnlyInWeb() {
+      NewBranch data = testDataInitialization(CoreBranches.SYSTEM_ROOT);
+      data.setBranchType(BranchType.BASELINE);
+      BranchId baseline = branchEndpoint.createBranch(data);
+      try {
+         BranchAccessInfo access = branchEndpoint.getEffectiveBranchAccess(baseline);
+         Assert.assertEquals(PermissionEnum.READ, access.getPermission());
+         Assert.assertFalse(access.isCanWrite());
+      } finally {
+         branchEndpoint.purgeBranch(baseline, false, false).close();
+      }
+   }
+
+   @Test
+   public void branchAclRequiresOseeAdmin() {
+      // The integration tests run as Joe Smith, an Osee Access Admin who is not an Osee Admin.
+      BranchId testBranch = branchEndpoint.createBranch(testDataInitialization(CoreBranches.SYSTEM_ROOT));
+      ArtifactId kay = ArtifactId.valueOf(DemoUsers.Kay_Jones.getId());
+      try {
+         Assert.assertFalse(branchEndpoint.getEffectiveBranchAccess(testBranch).isCanModifyAccess());
+         assertRejected(() -> branchEndpoint.getBranchAcl(testBranch));
+         assertRejected(() -> branchEndpoint.setBranchAcl(testBranch, kay, PermissionEnum.WRITE));
+         assertRejected(() -> branchEndpoint.removeBranchAcl(testBranch, kay));
+         assertRejected(() -> branchEndpoint.searchBranchAclSubjects(""));
+      } finally {
+         branchEndpoint.purgeBranch(testBranch, false, false).close();
+      }
+   }
+
+   @Test
+   public void branchAclRejectsCommon() {
+      ArtifactId kay = ArtifactId.valueOf(DemoUsers.Kay_Jones.getId());
+      assertRejected(() -> branchEndpoint.setBranchAcl(CoreBranches.COMMON, kay, PermissionEnum.WRITE));
+   }
+
+   private static void assertRejected(Runnable call) {
+      try {
+         call.run();
+      } catch (Exception ex) {
+         return;
+      }
+      Assert.fail("Expected the call to be rejected");
+   }
+
    @Test
    public void createBranchValidation() {
       BranchId testBranch = branchEndpoint.createBranch(testDataInitialization(CoreBranches.SYSTEM_ROOT));
