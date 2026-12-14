@@ -662,6 +662,13 @@ public class BranchEndpointTest {
    }
 
    @Test
+   public void setupBaselineIsNotLockedToSystemUser() {
+      // Setup runs as the system user, which must not get a creator entry: a lone entry denies everyone else.
+      // Demo data may add its own entries (Everyone: Read), so only assert Joe is not locked out.
+      Assert.assertNotEquals(PermissionEnum.DENY, branchEndpoint.getBranchPermission(DemoBranches.SAW_PL));
+   }
+
+   @Test
    public void branchAclRequiresOseeAdmin() {
       // The integration tests run as Joe Smith, an Osee Access Admin who is not an Osee Admin.
       BranchId testBranch = branchEndpoint.createBranch(testDataInitialization(CoreBranches.SYSTEM_ROOT));

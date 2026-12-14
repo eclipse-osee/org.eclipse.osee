@@ -29,6 +29,7 @@
 						<!-- artifact icon and name button -->
 						<button
 							(contextmenu)="openContextMenu($event, artifact)"
+							[attr.data-artifact-row]="artifact.id"
 							cdkDrag
 							[cdkDragData]="artifact"
 							class="tw-flex tw-items-center"
@@ -62,34 +63,17 @@
 		}
 	}
 }
+<!-- The menu is set on the trigger when opened (openContextMenu); restore focus to the row ourselves,
+     since this hidden trigger cannot take focus. -->
 <div
 	style="visibility: hidden; position: fixed"
 	[style.left]="menuPosition.x"
 	[style.top]="menuPosition.y"
-	[matMenuTriggerFor]="contextMenu"></div>
-<mat-menu
-	#contextMenu="matMenu"
-	class="compact-context-menu">
-	<ng-template
-		matMenuContent
-		let-artifactId="artifactId"
-		let-parentArtifactId="parentArtifactId"
-		let-operationTypes="operationTypes">
-		@if (getSiblingArtifactId(artifactId) | async; as siblingArtifactId) {
-			<osee-artifact-operations-context-menu
-				[artifactId]="artifactId"
-				[parentArtifactId]="parentArtifactId"
-				[siblingArtifactId]="siblingArtifactId"
-				[operationTypes]="
-					operationTypes
-				"></osee-artifact-operations-context-menu>
-		} @else {
-			<osee-artifact-operations-context-menu
-				[artifactId]="artifactId"
-				[parentArtifactId]="parentArtifactId"
-				[operationTypes]="
-					operationTypes
-				"></osee-artifact-operations-context-menu>
-		}
-	</ng-template>
-</mat-menu>
+	[matMenuTriggerFor]="null"
+	[matMenuTriggerRestoreFocus]="false"
+	(menuClosed)="restoreContextMenuFocus()"></div>
+<osee-artifact-operations-context-menu
+	[artifactId]="contextMenuTarget().artifactId"
+	[parentArtifactId]="contextMenuParentId()"
+	[siblingArtifactId]="contextMenuSiblingId()"
+	[operationTypes]="contextMenuTarget().operationTypes" />

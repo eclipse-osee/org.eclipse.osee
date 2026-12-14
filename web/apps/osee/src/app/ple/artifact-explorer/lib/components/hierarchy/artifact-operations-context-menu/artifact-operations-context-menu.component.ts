@@ -11,10 +11,10 @@
  *     Boeing - initial API and implementation
  **********************************************************************/
 import { NgClass } from '@angular/common';
-import { Component, inject, input } from '@angular/core';
+import { Component, inject, input, viewChild } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import { MatMenuItem } from '@angular/material/menu';
+import { MatMenu, MatMenuItem } from '@angular/material/menu';
 import { MatTooltip } from '@angular/material/tooltip';
 import { UiService } from '@osee/shared/services';
 import { TransactionService } from '@osee/transactions/services';
@@ -49,25 +49,13 @@ import { PublishArtifactDialogComponent } from './dialogs/publish-artifact-dialo
 
 @Component({
 	selector: 'osee-artifact-operations-context-menu',
-	imports: [MatMenuItem, MatIcon, NgClass, MatTooltip],
+	imports: [MatMenu, MatMenuItem, MatIcon, NgClass, MatTooltip],
 	templateUrl: './artifact-operations-context-menu.component.html',
-	styles: [
-		`
-			:host {
-				--mat-menu-item-label-text-size: 14px;
-				--mat-menu-item-one-line-container-height: 36px;
-				--mat-menu-item-icon-size: 20px;
-				--mat-menu-item-spacing: 8px;
-			}
-			:host mat-icon {
-				display: flex;
-				align-items: center;
-				justify-content: center;
-			}
-		`,
-	],
 })
 export class ArtifactOperationsContextMenuComponent {
+	/** The menu to open with a `matMenuTriggerFor`; it owns the items so keyboard navigation works. */
+	readonly menu = viewChild.required(MatMenu);
+
 	dialog = inject(MatDialog);
 	private uiService = inject(UiService);
 	private pathsService = inject(ArtifactHierarchyPathService);

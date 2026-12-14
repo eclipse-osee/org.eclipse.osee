@@ -128,7 +128,7 @@ Each instance renders one level of the tree. Key behavior:
 - **Refresh**: `combineLatest([paths, branchId, viewId, uiService.update])` with `debounceTime(100)` prevents request spam.
 - **Expand/collapse**: Managed by `ArtifactHierarchyArtifactsExpandedService` (signal-based; resets on branch/view change).
 - **Path-driven expansion**: `ArtifactHierarchyPathService` calls `GET .../getPathToArtifact` and expands all parent→child pairs along returned paths. Used by "Show in Hierarchy" from search.
-- **Context menu**: Right-click opens `ArtifactOperationsContextMenuComponent` (create child, delete, publish).
+- **Context menu**: Right-click (or Shift+F10 / Menu key) opens `ArtifactOperationsContextMenuComponent` (create child, delete, publish). That component **owns its `<mat-menu>`** (exposed as `menu()`); the hierarchy sets it on its hidden trigger and opens it after the next render. Keep `mat-menu-item`s written directly inside that `<mat-menu>`: MatMenu finds items with a content query, so items in another component's view are invisible to arrow-key navigation. Because the trigger is hidden, the hierarchy restores focus itself (`restoreContextMenuFocus`, re-finding the row by `data-artifact-row`) and skips it when focus already moved, e.g. into a dialog. A keyboard-opened menu reports 0,0, so it is anchored to the row. Covered by `keyboard-access.e2e-spec.ts`.
 - **Drag**: Each artifact row is `cdkDrag` for drop into relations editor.
 - **Tab open**: Double-click (or single click) calls `tabService.addArtifactTab(artifact)`.
 

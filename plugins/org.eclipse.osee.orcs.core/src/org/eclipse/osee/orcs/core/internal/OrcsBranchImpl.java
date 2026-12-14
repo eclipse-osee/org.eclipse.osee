@@ -350,6 +350,17 @@ public class OrcsBranchImpl implements OrcsBranch {
       return branchStore.importBranch(session, fileToImport, branches, options);
    }
 
+   /**
+    * Gives the creating user full access. Skipped for the system user (database setup): its entry would
+    * be the branch's only one, and any entry denies everyone not listed, so it would lock everyone out.
+    */
+   private void grantCreatorFullAccess(BranchId branch) {
+      UserId creator = userService.getUser();
+      if (creator.isValid() && SystemUser.OseeSystem.notEqual(creator)) {
+         setBranchPermission(creator, branch, PermissionEnum.FULLACCESS);
+      }
+   }
+
    private void setAsUser(CreateBranchData branchData) {
       UserId asUser = userService.getUser();
       if (asUser.isInvalid()) {
@@ -363,7 +374,7 @@ public class OrcsBranchImpl implements OrcsBranch {
       CreateBranchData branchData = branchDataFactory.createBaselineBranchData(branch, parent, associatedArtifact);
       setAsUser(branchData);
       Branch newBranch = createBranch(branchData);
-      setBranchPermission(userService.getUser(), newBranch, PermissionEnum.FULLACCESS);
+      grantCreatorFullAccess(newBranch);
       return newBranch;
    }
 
@@ -397,14 +408,14 @@ public class OrcsBranchImpl implements OrcsBranch {
    @Override
    public BranchToken createProgramBranch(BranchToken branch, BranchToken parent) {
       BranchToken newBranch = createBaselineBranch(branch, parent, ArtifactId.SENTINEL);
-      setBranchPermission(userService.getUser(), newBranch, PermissionEnum.FULLACCESS);
+      grantCreatorFullAccess(newBranch);
       return newBranch;
    }
 
    @Override
    public BranchToken createProgramBranch(BranchToken branch) {
       BranchToken newBranch = createTopLevelBranch(branch);
-      setBranchPermission(userService.getUser(), branch, PermissionEnum.FULLACCESS);
+      grantCreatorFullAccess(branch);
 
       TransactionBuilder tx = orcsApi.getTransactionFactory().createTransaction(branch, "Create Program Hierarchy");
       tx.createOrIntroduceArtifact(DefaultHierarchyRoot, CoreArtifactTokens.SystemRequirementsFolder);
