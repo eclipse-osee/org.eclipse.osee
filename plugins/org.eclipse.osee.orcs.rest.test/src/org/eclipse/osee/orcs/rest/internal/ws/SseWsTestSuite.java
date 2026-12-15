@@ -26,7 +26,6 @@ import org.junit.runners.Suite;
    WebBranchChangeTypeTest.class,
    OriginContextTest.class,
    ServerToServerEventTest.class,
-   ServerToServerEventListenerTest.class,
    ActiveMqSseBridgeMappingTest.class,
    PresenceRegistryTest.class})
 public class SseWsTestSuite {

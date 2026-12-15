@@ -212,6 +212,11 @@ The OSEE Eclipse plugins (the `plugins/` tree -- `org.eclipse.osee.ats.ide`, `*.
 - Test suites and test classes that require test mode set `OseeProperties.setIsInTest(true)` in `@BeforeClass`.
 - Do NOT reset the flag to `false` in `@AfterClass`/teardown. The flag is a shared process-wide setting; turning it off in one suite can leave a later suite running without test mode in the same JVM, causing intermittent, hard-to-diagnose failures. Once set for a run, leave it on.
 
+### Do not use Mockito
+
+- Do not use Mockito (or other mocking frameworks) in new tests. Test real objects or small hand-written test doubles, and put decision logic in plain methods that JUnit can call directly.
+- Behavior that needs wired services (OrcsApi, the access cache, server-to-server events) is verified in the integration suites or manually, not with mocks.
+
 ### No console logging during tests
 
 Tests must run quietly. A passing run should produce no incidental stdout/stderr chatter beyond the test framework results and intentional WARN/ERROR diagnostics.
