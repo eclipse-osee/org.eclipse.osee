@@ -14,12 +14,13 @@ import { CdkDrag } from '@angular/cdk/drag-drop';
 import { AsyncPipe, DOCUMENT } from '@angular/common';
 import {
 	Component,
+	computed,
 	DestroyRef,
 	ElementRef,
 	Injector,
 	Input,
 	afterNextRender,
-	computed,
+	Signal,
 	inject,
 	input,
 	signal,
@@ -89,11 +90,22 @@ export class ArtifactHierarchyComponent {
 		// Drop this level's child-order registration when the level is torn down (e.g. its
 		// parent collapses) so the tree's flattened visible order stays accurate.
 		this.destroyRef.onDestroy(() =>
-			this.selectionService.unregisterLevel(this.artifactId())
+			this.selectionService.unregisterLevel(this.levelKey())
 		);
 	}
 
 	artifactId = input.required<string>();
+	private parentHierarchy = inject(ArtifactHierarchyComponent, {
+		skipSelf: true,
+		optional: true,
+	});
+	/**
+	 * Path key of this level (`/<rootId>/.../<artifactId>`). The same artifact can be rendered in
+	 * more than one place, so the selection registry is keyed by path, not bare artifact id.
+	 */
+	readonly levelKey: Signal<string> = computed(
+		() => (this.parentHierarchy?.levelKey() ?? '') + '/' + this.artifactId()
+	);
 	@Input() set paths(paths: string[][]) {
 		this._paths.next(paths);
 	}
@@ -268,6 +280,7 @@ export class ArtifactHierarchyComponent {
 		// flattened visible order for cross-level shift-range selection.
 		tap((artifacts) =>
 			this.selectionService.registerLevel(
+				this.levelKey(),
 				this.artifactId(),
 				artifacts.map((a) => a.id)
 			)

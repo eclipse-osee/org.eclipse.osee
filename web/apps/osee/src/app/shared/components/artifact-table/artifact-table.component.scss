@@ -55,6 +55,12 @@ tr.artifact-table__row {
 	height: 32px;
 }
 
+// Spacer rows stand in for rows outside the rendered window; their height is set inline.
+.artifact-table td.artifact-table__spacer-cell {
+	padding: 0;
+	border: 0;
+}
+
 .artifact-table__cell,
 .artifact-table__header {
 	padding: 0 8px;

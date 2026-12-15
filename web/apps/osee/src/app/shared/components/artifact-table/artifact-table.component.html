@@ -63,24 +63,21 @@
 					diameter="32" />
 			</div>
 		} @else if (data().length === 0) {
-			<div
-				class="tw-flex tw-size-full tw-flex-col tw-items-center tw-justify-center tw-gap-4 tw-p-8">
-				<mat-icon class="tw-scale-[2] tw-opacity-50"
-					>table_chart</mat-icon
-				>
-				<span class="tw-select-none tw-opacity-50"
-					>No artifacts to display.</span
-				>
+			<div class="tw-p-4 tw-text-sm tw-opacity-50">
+				No artifacts to display.
 			</div>
 		} @else {
-			<div class="artifact-table__scroll">
+			<div
+				#scrollContainer
+				class="artifact-table__scroll"
+				(scroll)="onScroll($event)">
 				<table
 					mat-table
 					matSort
 					oseeHelpAnchor="artifact-table-header"
 					(matSortChange)="onSortChange($event)"
-					[dataSource]="dataSource"
-					[trackBy]="trackByArtifactId"
+					[dataSource]="windowedRows()"
+					[trackBy]="trackByRowId"
 					class="artifact-table">
 					@for (column of columns(); track column.key) {
 						<ng-container [matColumnDef]="column.key">
@@ -208,6 +205,15 @@
 						</ng-container>
 					}
 
+					<!-- Spans the full width; stands in for the rows outside the rendered window. -->
+					<ng-container matColumnDef="spacer">
+						<td
+							mat-cell
+							*matCellDef
+							class="artifact-table__spacer-cell"
+							[attr.colspan]="displayedColumns().length"></td>
+					</ng-container>
+
 					<tr
 						mat-header-row
 						*matHeaderRowDef="
@@ -216,9 +222,27 @@
 						"></tr>
 					<tr
 						mat-row
-						*matRowDef="let row; columns: displayedColumns()"
+						*matRowDef="
+							let row;
+							columns: displayedColumns();
+							when: isDataRow
+						"
 						class="artifact-table__row"></tr>
+					<tr
+						mat-row
+						*matRowDef="
+							let row;
+							columns: ['spacer'];
+							when: isSpacerRow
+						"
+						[style.height.px]="row.spacerHeight"></tr>
 				</table>
+				@if (filterText().trim() && filteredRows().length === 0) {
+					<div class="tw-p-4 tw-text-sm tw-opacity-50">
+						No artifacts match the filter. Change or clear the
+						filter to see rows.
+					</div>
+				}
 			</div>
 		}
 	</div>

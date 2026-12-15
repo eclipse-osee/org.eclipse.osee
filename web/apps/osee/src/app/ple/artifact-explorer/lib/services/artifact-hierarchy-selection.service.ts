@@ -15,6 +15,7 @@ import { ArtifactHierarchyArtifactsExpandedService } from './artifact-hierarchy-
 
 /** Artifact id of the (hidden) hierarchy root the tree is rendered under. */
 const HIERARCHY_ROOT_ID = '197818';
+type hierarchyLevel = { parentId: string; childIds: string[] };
 
 /**
  * Shared multi-selection state for the artifact hierarchy tree.
@@ -25,8 +26,12 @@ const HIERARCHY_ROOT_ID = '197818';
  *
  * It also owns the tree's **flattened visible order** so shift-range selection can span the
  * whole tree (parents, children, siblings) rather than one level. Each hierarchy level
- * registers its ordered child ids via {@link registerLevel}; {@link visibleOrder} walks the
- * registry depth-first from the root, descending into a parent only when it is expanded.
+ * registers its ordered child ids via {@link registerLevel}, keyed by a path key
+ * (`/<rootId>/<childId>/...`) rather than the bare parent id, because the same artifact can be
+ * rendered at more than one place (e.g. a hierarchy and a relation side) and two live levels
+ * must not overwrite each other. {@link visibleOrder} walks the registry depth-first from the
+ * root key, descending into a parent only when it is expanded. Selection itself stays keyed
+ * by artifact id, so an artifact shown twice is highlighted in both places.
  *
  * Supported gestures:
  * - ctrl/cmd-click -> {@link toggle} a single id in/out of the selection.
@@ -43,8 +48,8 @@ export class ArtifactHierarchySelectionService {
 
 	private _selected = signal<Set<string>>(new Set());
 
-	/** parent artifact id -> that level's ordered child ids, as currently rendered. */
-	private _levels = signal<Map<string, string[]>>(new Map());
+	/** level path key -> that level's parent id and ordered child ids, as currently rendered. */
+	private _levels = signal<Map<string, hierarchyLevel>>(new Map());
 
 	/** The id used as the start point for the next shift-click range select. */
 	private _anchorId = signal<string | undefined>(undefined);
@@ -62,34 +67,36 @@ export class ArtifactHierarchySelectionService {
 	}
 
 	/**
-	 * Register (or update) the ordered child ids rendered directly under `parentId`. Called by
-	 * each hierarchy level whenever its visible children change, so {@link visibleOrder} can
+	 * Register (or update) the ordered child ids rendered directly under `parentId`, for the
+	 * level identified by `levelKey` (the path of artifact ids from the root). Called by each
+	 * hierarchy level whenever its visible children change, so {@link visibleOrder} can
 	 * reconstruct the full top-to-bottom order of the tree.
 	 */
-	registerLevel(parentId: string, childIds: string[]) {
+	registerLevel(levelKey: string, parentId: string, childIds: string[]) {
 		this._levels.update((prev) => {
-			const existing = prev.get(parentId);
+			const existing = prev.get(levelKey);
 			if (
 				existing &&
-				existing.length === childIds.length &&
-				existing.every((id, i) => id === childIds[i])
+				existing.parentId === parentId &&
+				existing.childIds.length === childIds.length &&
+				existing.childIds.every((id, i) => id === childIds[i])
 			) {
 				return prev; // no change; avoid needless signal churn
 			}
 			const next = new Map(prev);
-			next.set(parentId, [...childIds]);
+			next.set(levelKey, { parentId, childIds: [...childIds] });
 			return next;
 		});
 	}
 
 	/** Drop a level's registration when that hierarchy component is destroyed. */
-	unregisterLevel(parentId: string) {
+	unregisterLevel(levelKey: string) {
 		this._levels.update((prev) => {
-			if (!prev.has(parentId)) {
+			if (!prev.has(levelKey)) {
 				return prev;
 			}
 			const next = new Map(prev);
-			next.delete(parentId);
+			next.delete(levelKey);
 			return next;
 		});
 	}
@@ -102,23 +109,24 @@ export class ArtifactHierarchySelectionService {
 	readonly visibleOrder = computed(() => {
 		const levels = this._levels();
 		const order: string[] = [];
-		const walk = (parentId: string) => {
-			const children = levels.get(parentId);
-			if (!children) {
+		const walk = (levelKey: string) => {
+			const level = levels.get(levelKey);
+			if (!level) {
 				return;
 			}
-			for (const childId of children) {
+			for (const childId of level.childIds) {
 				order.push(childId);
 				// Only descend if this child is expanded under its parent AND we have its level.
+				const childKey = `${levelKey}/${childId}`;
 				if (
-					this.expandedService.isExpanded(parentId, childId) &&
-					levels.has(childId)
+					this.expandedService.isExpanded(level.parentId, childId) &&
+					levels.has(childKey)
 				) {
-					walk(childId);
+					walk(childKey);
 				}
 			}
 		};
-		walk(HIERARCHY_ROOT_ID);
+		walk(`/${HIERARCHY_ROOT_ID}`);
 		return order;
 	});
 

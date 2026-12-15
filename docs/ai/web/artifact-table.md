@@ -1,499 +1,239 @@
 ---
-summary: "Reusable Artifact Table component: load artifacts by id list, optional edit mode, future column customization; first consumer is the Artifact Explorer multi-select 'Open in Table' tab"
+summary: "Reusable Artifact Table component: loads artifacts by id list, sortable/filterable/resizable columns, live refresh, ctrl-click single-attribute editing; first consumer is the Artifact Explorer multi-select 'Open in Table' tab"
 tags: [artifact-table, artifact-explorer, attributes, reusable-component, tabs, transactions, column-preferences]
 fileMatch: "**/shared/components/artifact-table/**,**/ple/artifact-explorer/**"
 ---
 
 # Artifact Table
 
-Status: commit 1 implemented (multi-select + "Open in Table" + hard-coded columns). Column
-customization and inline editing remain planned follow-ups. This doc is the plan of record.
-
-## Commit 1 — as built
-
-- Shared loader `ArtifactUiService` (`@osee/artifact-with-relations/services`,
-  `artifact-ui.service.ts`) exposes `getArtifact(branchId, artifactId, viewId, includeRelations?)`.
-  It lives in the `artifact-with-relations` feature (not the explorer lib) so `shared/` can
-  depend on it without a `shared -> feature` cycle. The `@osee/artifact-with-relations/services`
-  path alias already existed in the tsconfigs; the barrel (`index.ts` -> `public-api.ts`) was added.
-- `ArtifactTableComponent` (`osee-artifact-table`, `shared/components/artifact-table/`,
-  exported from `@osee/shared/components`). Signal inputs `artifactIds` (required), `editable`
-  (default false, reserved — read-only for now), optional `branchId`/`viewId` overrides that
-  default to `UiService`. Columns are **hard-coded**: Name, Artifact Id, Artifact Type
-  (`['name','id','typeName']`), bound to top-level `artifactWithRelations` fields. Loads via
-  `forkJoin` of one `getArtifact` per id; spinner while loading, empty state when none.
-- `artifactTableTab` added to the `tab` union and `'ArtifactTable'` to `TabType`
-  (`lib/types/artifact-explorer.ts`).
-- `ArtifactExplorerTabService.addArtifactTableTab(ids)` builds/focuses a table tab on the
-  current branch/view, dedupes order-insensitively per branch, titles it `Table (N artifacts)`,
-  defaults `editable` from branch type; `getTabIcon` returns `table_chart` for the new type.
-- `ArtifactTabGroupComponent` renders `@case ('ArtifactTable')` as `<osee-artifact-table>`.
-- `ArtifactHierarchySelectionService` (root-provided) holds the shared selection set for the
-  recursive tree: `toggle` (ctrl/cmd), `selectRange` (shift, anchor-based), `selectSingle`,
-  `clear`, `isSelected`, `selectedIds`. It also owns the tree's **flattened visible order**:
-  each hierarchy level calls `registerLevel(parentId, orderedChildIds)` (and `unregisterLevel`
-  on destroy), and `visibleOrder` walks the registry depth-first from the hidden root
-  (`197818`), descending into a parent only when it is expanded. This lets shift-range span
-  the whole tree, not just one level.
-- Hierarchy `onArtifactClick`: shift = range across the whole tree's top-to-bottom visible
-  order (parents, children, siblings), ctrl/cmd = toggle, plain click = unchanged
-  single-tab-open. Selected rows get a highlight.
-- Context menu gained a client-only **"Open in Table"** item (not gated on branch
-  editability). It opens the current multi-selection, or the right-clicked artifact alone
-  when that artifact is not part of the selection.
-
-### Known limitations (commit 1)
-- Shift-range uses the tree's flattened visible order built from each level's registered
-  child order. If the same artifact id is rendered in two expanded places at once (it keys
-  the registry by its own id), the two registrations collide; the common single-placement
-  case is unaffected.
-- N requests to load N artifacts (no batch-by-id endpoint). See the proposal below.
-- `editable` input is accepted but inline editing is not implemented; the table is read-only.
-
-Below is the original design (plan of record for the remaining work).
+Status: implemented. Multi-select + "Open in Table" in the Artifact Explorer, default columns,
+sort / reorder / resize, filter, live refresh, row windowing and ctrl-click editing are built.
+Column customization (show/hide, saved layouts) is deferred to a later commit.
 
 ## Purpose
 
-A single reusable table component that renders a set of artifacts (given a list of
-artifact ids) as rows, with attributes as columns. It has two modes controlled by one
-input:
+`ArtifactTableComponent` (`osee-artifact-table`) renders a set of artifacts (given a list of
+artifact ids) as rows, with fields and attributes as columns. It is read-only unless opened in
+an editable context (a working branch). It is not named "editor" because editing is an optional
+mode, not its identity. Its first consumer is the Artifact Explorer, which opens it as a tab via
+a context-menu action labeled **"Open in Table"**.
 
-- **Read-only** (default) — view artifacts in a grid.
-- **Editable** — edit attribute values inline; edits persist through the transaction service.
-
-The component is deliberately **not** called a "mass editor" or anything with "editor" in
-the name, because editing is an optional mode, not its identity. The component is
-`ArtifactTableComponent` (`osee-artifact-table`). Its first consumer is the Artifact
-Explorer, which exposes it as a tab opened via a context-menu action labeled
-**"Open in Table."**
-
-Column customization (per-user and global saved layouts) is a **planned follow-up**, not
-part of the first commit. The design below reserves the seams for it so the later change
-is additive.
-
-## Scope by commit
-
-### Commit 1 (this effort)
-- `ArtifactTableComponent` in `shared/components/`, consumable as `@osee/shared/components`.
-- Loads artifacts from a list of ids on the current branch/view.
-- `editable` input flag toggles read-only vs. inline-editable cells.
-- Explorer integration: multi-select (shift/ctrl) in the hierarchy, a context-menu
-  "Open in Table" action, a new tab type, and tab rendering.
-
-### Commit 2+ (future, out of scope here)
-- Column chooser (show/hide columns). Click-to-sort, drag reorder, and resize are already
-  built (see "Column interactions"); the chooser adds show/hide on top.
-- Persist column layouts per-user and globally (order, widths, visibility, sort), modeled on
-  the MIM column-preferences pattern and wired through the existing explorer preferences
-  service. Today sort/order/width are in-memory client state only.
+Location: `web/apps/osee/src/app/shared/components/artifact-table/`
+Exported from: `@osee/shared/components` (`shared/components/public-api.ts`).
 
 ## Component API
 
-Location: `web/apps/osee/src/app/shared/components/artifact-table/artifact-table.component.ts`
-Selector: `osee-artifact-table`
-Exported from: `web/apps/osee/src/app/shared/components/public-api.ts` (barrel `@osee/shared/components`)
-
-### Inputs
-
 ```ts
-// Signal inputs (Angular 21, standalone, OnPush).
-artifactIds = input.required<string[]>();   // which artifacts to load (row set)
-editable = input<boolean>(false);            // false = read-only, true = inline edit
-branchId = input<string>();                  // optional override; defaults to UiService.id
-viewId = input<string>();                    // optional override; defaults to UiService.viewId
-columns = input<artifactTableColumn[]>();    // optional explicit column config (see below)
+artifactIds = input.required<string[]>();  // row set
+editable = input<boolean>(false);           // false = read-only; true = ctrl-click editing allowed
+branchId = input<string>();                 // optional override; defaults to UiService.id
+viewId = input<string>();                   // optional override; defaults to UiService.viewId
 ```
 
-Rationale for `branchId`/`viewId` as optional overrides: most consumers (including the
-explorer) operate on the current branch/view from `UiService`, so defaulting there keeps
-call sites terse. Consumers that need a fixed branch (e.g. a diff or a report) can pass
-explicit values. The component resolves `effectiveBranchId = branchId() ?? uiService.id`
-via `computed`.
+`effectiveBranchId` = `branchId()` override if present, else `UiService.id`. A table with an
+override keeps its own branch context regardless of the app's current branch. There are no
+outputs: edits persist themselves through the transaction service.
 
-### Outputs
+Files:
 
-Commit 1 keeps editing self-contained (the component persists its own edits), so no
-required outputs. Optional convenience output for consumers that want to react:
-
-```ts
-artifactsSaved = output<string[]>();  // artifact ids that were just persisted
-```
+- `artifact-table.component.ts/.html/.scss`: the component (one `styleUrl`, no `::ng-deep`, no `:host`).
+- `artifact-table-column.ts`: `artifactTableColumn` type and `buildDefaultColumns`.
+- `artifact-table-rows.ts`: pure helpers `mergeRefetchedRows`, `computeRowWindow`, constants
+  `ROW_HEIGHT` (32) and `OVERSCAN_ROWS`. Not in a barrel; import relatively.
+- `attribute-edit-dialog/attribute-edit-dialog.component.ts`: the edit dialog.
 
 ## Data loading
 
-- Reuse `ArtifactExplorerHttpService.getartifactWithRelations(branchId, artifactId, viewId, includeRelations)`
-  which hits `GET /orcs/branch/{branch}/artifact/{artifact}/related/direct`.
-- **There is no batch "get many artifacts by id" endpoint today.** Commit 1 loads N
-  artifacts with N calls (forkJoin / per-row httpResource). This is acceptable for the
-  typical selection size (handful to low dozens).
-  - **Recommended follow-up:** propose a batch endpoint (e.g.
-    `POST /orcs/branch/{branch}/artifacts/byIds` returning `artifactWithRelations[]`) to
-    collapse N calls into one. Track as a known limitation, not a blocker.
-- Loading should be signal-based (`httpResource` / `toSignal`) to match app conventions,
-  with a loading state and per-row error handling (one failed artifact must not blank the
-  whole table).
+- Rows are `artifactWithRelations` (`@osee/artifact-with-relations/types`) loaded with one
+  `ArtifactLoaderService.getArtifact(branchId, artifactId, viewId)` call per id
+  (`artifact-loader.service.ts` in `@osee/artifact-with-relations/services`; it lives in that
+  feature, not the explorer lib, so `shared/` does not depend on a feature). There is no batch
+  by-id endpoint; a batch endpoint is the recommended follow-up.
+- The initial load is a `forkJoin` with a per-row `catchError`, so one failed artifact does not
+  blank the table. A spinner shows while loading; `No artifacts to display.` shows for an empty id set.
+- Valid attribute types per artifact type come from
+  `ArtifactUiService.getArtifactTypeAttributes(typeId)` (`@osee/shared/services`), once per distinct
+  artifact type. A failed type is omitted from the map (see "Metadata gating").
 
-### Row model
+### Live refresh (SSE)
 
-Rows bind to `artifactWithRelations` (`@osee/artifact-with-relations/types`): `id`,
-`name`, `typeId`, `typeName`, `icon`, `attributes: attribute<...>[]`, `editable`,
-`applicability`. The table does not invent a new row type beyond a thin wrapper if sorting
-metadata is needed.
-
-### Columns
-
-```ts
-type artifactTableColumn = {
-  key: string;          // 'name' | 'type' | 'id', or an attribute type id
-  label: string;        // header text
-  attributeTypeId?: `${number}`;  // present for attribute-backed columns
-  editable?: boolean;   // per-column override; gated by the component-level editable flag
-  visible?: boolean;    // default true; the future column chooser toggles this
-};
-```
-
-- If `columns` is not supplied, the component derives the **default column model** below.
-- Attribute columns are keyed by attribute **type id**; a cell reads the matching
-  `attribute` from that row's `attributes[]`.
+- Changes from `ArtifactChangeNotificationService.forBranch(branchId)` for the table's ids are
+  buffered 100 ms (`bufferTime`), de-duplicated, and only those ids are refetched
+  (`concatMap`) and merged into the current rows in `artifactIds` order (`mergeRefetchedRows`).
+  A row whose refetch fails keeps its old value.
+- `resync$` (SSE reconnect) reloads every row.
+- Local saves feed the same stream through `emitLocalChange`, so the acting tab refreshes too.
+- Sort, filter, column order and widths survive a refetch: `artifactTypeIds` has an `equal`
+  function so a row refetch does not refetch type metadata, and the `columns` linkedSignal
+  keeps the previous order for keys still present and appends new keys.
 
 ## Default column model
 
-This is the model used when a consumer does not pass an explicit `columns` config. It is
-adapted from the IDE client mass editor (`MassXViewerFactory` +
-`SkynetXViewerFactory.getAllAttributeColumnsForArtifacts`), keeping that editor's
-content-first ordering but dropping its always-on audit columns (last-modified by/date/txn/
-comment, token, user groups, hierarchy index, markdown-html) and relation columns, which
-are overload for a general-purpose table. Those remain candidates for the future column
-chooser, not defaults.
+Used for the `columns` signal. Content-first ordering adapted from the IDE mass editor, without
+its audit or relation columns (candidates for the future column chooser).
 
-### What the IDE does (reference)
+1. **Name**, **Artifact Type**, **Artifact Id**: fixed, always shown, in that order.
+2. **Populated attribute columns**: attribute types with a non-empty value on at least one
+   row, ordered by population count (descending), then label.
+3. **Valid-but-empty attribute columns**: types valid for at least one row's artifact type but
+   populated on none, ordered by label. Headers are dimmed.
 
-The IDE builds the attribute column set as the **union across all selected artifacts**,
-ordered: Name first, then attribute types that are *in use* (populated on at least one
-artifact), then the remaining valid-but-empty attribute types. All are shown. The web model
-keeps exactly this ordering idea and trims the rest.
+Rules:
 
-### Default columns (in order)
+- A type appears in exactly one group. Empty string, null and empty array are not populated.
+- `FIELD_ATTRIBUTE_TYPE_IDS` (in `artifact-table-column.ts`) excludes attribute types already shown
+  as a fixed column; today that is the Name attribute (`ATTRIBUTETYPEIDENUM.NAME`).
+- Columns are keyed by attribute type id; the label is the attribute name.
+- In a mixed-type table a cell for an attribute that is not valid for the row's artifact type
+  shows a muted dash and is not editable. A valid-but-empty cell is blank and editable. Before type
+  metadata resolves, such cells render blank.
 
-1. **Name** — top-level field, always first, always shown.
-2. **Artifact Type** — always shown; essential because a selection can span multiple
-   artifact types, so each row needs to say which type it is.
-3. **Artifact Id** — stable identifier, shown.
-4. **Populated attribute columns** — one per attribute type that has a non-empty value on
-   **at least one** selected artifact. Ordered by population count across the selection
-   (descending), then alphabetically by label as a tiebreaker. This keeps the data-bearing
-   columns on the left.
-5. **Valid-but-empty attribute columns** — one per attribute type that is *valid* for at
-   least one selected artifact's type but is populated on **none** of them. Ordered
-   alphabetically by label. These sit to the right of the populated columns.
+## Column interactions
 
-All columns are visible by default (the future chooser hides/reorders; it is not required
-to reveal a valid field). This is choice **A + full valid set**: default to content-first,
-but still surface every valid attribute as a right-side column rather than hiding empties.
+All client-side, in-memory state (not persisted).
 
-### Rules and edge cases
+- **Sort**: `MatTableDataSource` + `MatSort`; each header is a `mat-sort-header` (asc, desc, none).
+  `sortingDataAccessor`: `name` -> name, `type` -> typeName, `id` -> `Number(id)`, attribute
+  columns -> display text. The sorted column header is tinted, primary-colored and bold, and its
+  body cells get a lighter tint (`activeSort()` signal from `matSortChange`).
+- **Reorder**: native HTML5 drag and drop on the header cells; the drop applies `moveItemInArray`
+  to `columns`. CDK `cdkDropList` is not used because it did not register drops reliably on
+  native `<table>` header cells. The dragged header dims and the target shows an insertion edge.
+- **Resize**: a visible divider at each header's right edge with a 9px grab strip. Dragging
+  captures the pointer and writes a pixel width (default 180, floored at the label-driven minimum)
+  into the `widths` signal, one write per animation frame. Double-click a divider to auto-fit
+  (drops the manual width). The handle stops propagation so it never sorts or starts a column drag.
+- **Filter**: see Toolbar.
 
-- **De-dupe by attribute type:** a type appears in exactly one group. If it is populated on
-  any artifact it goes in the populated group (4) and never also in group (5).
-- **Exclude field-backed attribute types:** attribute types already shown as a fixed field
-  column are not repeated as an attribute column. Specifically the **Name** attribute type
-  (`ATTRIBUTETYPEIDENUM.NAME`) is skipped, since every artifact populates it and it is already
-  the fixed Name column. The exclusion set (`FIELD_ATTRIBUTE_TYPE_IDS` in
-  `artifact-table-column.ts`) is where any future field/attribute overlaps are added.
-- **Populated** means: the row's `attributes[]` contains an attribute of that type id whose
-  value is non-empty. Empty string / null / empty array counts as not populated. (Uses the
-  `attribute` value, not merely attribute presence.)
-- **Valid set source:** `artifactWithRelations.attributes` only lists attributes an
-  artifact *has*, not its full valid set. The valid-but-empty group therefore needs the
-  per-type valid attribute types, fetched via the shared
-  `ArtifactUiService.getArtifactTypeAttributes(typeId)` (`@osee/shared/services`,
-  `GET /orcs/types/artifact/{typeId}/attributes`), once per distinct artifact type in the
-  selection and unioned. Columns 1-4 do not depend on this call, so the table renders them
-  immediately and the empty group fills in when the metadata resolves.
-- **Mixed-type cells:** a cell for an attribute type that is **not valid** for that row's
-  artifact type renders as a visually distinct "not applicable" blank (e.g. a muted dash),
-  separate from a valid-but-empty cell which renders as plain empty (and is editable once
-  inline edit lands). This lets the user tell "no value" apart from "can't have this
-  attribute."
-- **Single-type selection** collapses naturally: Name, Type, Id, then that type's populated
-  attributes, then its remaining valid attributes.
-- **Label collisions:** attribute columns are keyed by type id (unique); the human label is
-  the attribute `name`. If two types share a display name, the key still disambiguates them.
+## Row density and windowing
 
-### Interaction with persistence (future)
+- Rows are single-line and exactly 32px (`ROW_HEIGHT`), default text size, `table-layout: fixed`,
+  cells clipped with an ellipsis and a `title` tooltip. The header is sticky (`position: sticky;
+  top: 0` per header cell).
+- **Windowing**: with hundreds of ids only the rows near the viewport are rendered. The table
+  keeps one native `<table>` inside the existing `.artifact-table__scroll` container. `dataSource`
+  (sort/filter) output is read with `toSignal(dataSource.connect())`; `windowedRows` is
+  `[topSpacer?, ...slice, bottomSpacer?]` from `computeRowWindow` using `scrollTop` (coalesced to
+  one update per animation frame) and `viewportHeight` (`ResizeObserver`, fallback 600). Spacer
+  rows use a second `matRowDef` with `when: isSpacerRow` and a full-width `spacer` column.
+  `cdk-virtual-scroll-viewport` is not used: its transformed wrapper breaks the sticky per-cell
+  header and header/body column alignment. The window math assumes 32px rows.
+- Sort and filter cover every row, not just the rendered window.
 
-The default model above is the fallback. When saved per-user or global column layouts land,
-a present layout overrides the default; absent one, the default algorithm is used unchanged.
-The default computation does not change when persistence is added.
+## Toolbar
 
-## Column interactions (sort / reorder / resize) — as built
+A single row above the scroll container (the component owns its padding: `tw-p-4` sides, top and bottom).
 
-All three operate on the live column model and are client-only state for now (not yet
-persisted; persistence will capture order + widths + sort alongside visibility).
+- **Filter** (left): an outlined input (`Filter artifacts`) bound to `filterText`; the trimmed,
+  lowercased value goes to `dataSource.filter`. The predicate is a case-insensitive substring
+  match against name, type, id and every attribute cell's display text. A clear (X) button resets it.
+  If the filter is non-empty and matches no rows, the `<table>` stays mounted (so sort state is
+  kept) and a message (`tw-p-4 tw-text-sm tw-opacity-50`) below it says to change or clear the filter.
+- **Branch info** (right): an info icon button whose tooltip shows `Branch: {name} ({id})`; the name
+  comes from `BranchInfoService.getBranch(effectiveBranchId)`.
+- **Help button** (right): see Help.
 
-- **Sort:** backed by `MatTableDataSource` + `MatSort`. Each header is a `mat-sort-header`
-  (click cycles asc/desc/none, with the Material arrow indicator). A `sortingDataAccessor`
-  maps a column key to its comparable value: `name` -> name, `type` -> typeName, `id` ->
-  `Number(id)` (numeric sort), attribute columns -> the cell's display text. The active
-  sorted column is highlighted beyond the arrow: the header gets a tint + primary color +
-  bold (via the `aria-sort` attribute), and the body cells of that column get a lighter tint
-  (`activeSort()` signal updated from `matSortChange`, bound as a per-cell class) so the
-  ordering column reads top to bottom.
-- **Reorder:** native HTML5 drag-and-drop on the header cells (each `<th>` is
-  `draggable="true"` with `dragstart`/`dragover`/`drop`/`dragend`). On drop, the source and
-  target column keys are resolved and `moveItemInArray` reorders the `columns` signal.
-  `columns` is a `linkedSignal` seeded from the computed default column set, so a reorder
-  persists while the selection is unchanged but re-seeds when the artifact set changes.
-  Feedback: the dragged header dims (`--dragging`), the hovered target shows a colored
-  insertion edge (`--drop-target`).
-  - Native DnD is used instead of CDK `cdkDropList`/`cdkDrag`: CDK's drop list measures
-    element rects assuming flex/flow layout and did not register drops reliably on the native
-    `<table>` header cells. Native DnD does not depend on that layout measurement.
-- **Resize:** each header's right edge carries a **visible column divider** that doubles as
-  the affordance; a slightly wider (9px) grab strip (`artifact-table__resize`) straddles that
-  divider. Dragging captures the pointer and writes a per-column pixel width into a `widths`
-  signal (`Map<key, px>`, default 180, floored at the column's label-driven min width so a
-  name never clips). Writes are coalesced to one per animation frame. Width/min/max are bound
-  on both header and body cells. A hover/active accent guide line marks the divider while
-  resizing. **Double-click** a divider to auto-fit: the manual width override is dropped and
-  the column falls back to its label-min width. The handle stops propagation so resizing never
-  triggers a sort or a column drag.
-  - Body cells carry a faint right border and headers a crisper one, so the grid reads as
-    resizable columns and alignment is visible top to bottom.
+Header cells are bold and use the page background (`--mat-sidenav-content-background-color`). The
+background stays opaque because the header is sticky; a transparent one would show scrolled rows.
 
-## Row density — as built
+## Editing (ctrl-click a cell)
 
-Rows are deliberately compact to maximize how many are visible: `table-layout: fixed`,
-28px row height, 12px cell text, and single-line cells (`white-space: nowrap; overflow:
-hidden; text-overflow: ellipsis`) bounded by the column width. Truncated content is still
-readable via a `title` tooltip on the cell. This is why resize matters: narrowing a column
-simply clips its text with an ellipsis rather than wrapping or growing the row.
+`canEdit() = editable() && branchType() !== 'baseline'` (`branchType` from `UiService.type`).
+The explorer sets `editable` from the branch type (`working` -> true) when opening the tab.
 
-## Toolbar: filter + branch context + help — as built
+- **Gesture**: ctrl/cmd-click an editable cell. A plain click does nothing, so sorting and column
+  interactions are unaffected. Editable cells are every attribute column except not-applicable
+  cells, plus the fixed Name column (`editableTypeIdFor` maps it to `ATTRIBUTETYPEIDENUM.NAME`).
+  Artifact Type and Artifact Id are not editable. Editable cells get a `context-menu` cursor and a
+  hover tint (`isCellEditable`).
+- **Metadata gating**: `metadataReady` is true once `getArtifactTypeAttributes` has resolved for
+  every artifact type in the rows. Until then `isCellEditable` is false and `onCellClick` returns
+  before opening anything, so no wrong widget is offered. A type whose metadata call failed stays
+  unresolved, so editing stays unavailable (no error toast).
+- **Dialog**: `AttributeEditDialogComponent` (a `MatDialog`, not a `MatMenu`, because menu panels
+  did not carry themed surface/text tokens and were too small for the rich editors). It follows the
+  mandatory dialog standards (title with icon, `tw-pt-4` content, stroked Done button) and provides
+  `PendingAttributeValuesService` (editor-scoped).
+- **Editor**: the shared `PersistedArtifactAttributeEditorComponent` (the explorer's per-field
+  auto-save editor), switching widget by `storeType`. It persists through `CurrentTransactionService`
+  (existing instance -> `set`, new `id:'-1'` instance -> `add`). It has an optional `branchId` input,
+  passed as the table's `effectiveBranchId()` so edits target the table's branch. The explorer's
+  behavior is unchanged.
+- **Flush on close**: text and markdown commit on a debounced blur, which a closing dialog would
+  lose. The editor's public `saveNow()` flushes immediately, and the dialog calls it on Done and on
+  `beforeClosed()` (backdrop click, Escape).
+- **Attribute resolution**: `validAttributeType` carries the type's full attribute `template`, so
+  `resolveEditableAttribute` enriches an existing instance or seeds a new `id:'-1'` one for a
+  valid-but-empty cell.
+- **Relocation**: the editor moved to `shared/components/persisted-artifact-attribute-editor/`
+  (exported from `@osee/shared/components`) so `shared/` can reuse it without depending on the
+  explorer. It imports its sibling widgets (`FocusLostInputComponent`, `MarkdownEditorComponent`) by
+  relative path to avoid a self-referential barrel cycle.
 
-A single-row toolbar sits above the scroll container (so it stays visible while the table
-body scrolls, alongside the separately-sticky header row). The component owns all toolbar
-spacing (`tw-pt-4 tw-pb-4 tw-pl-4 tw-pr-4`); the tab wrapper adds no padding. Left to right:
+## Help
 
-- **Filter bar (left):** an outlined `matInput` bound to a `filterText` signal; an effect
-  pushes the trimmed, lowercased value into `dataSource.filter`. The `filterPredicate`
-  matches the term as a case-insensitive substring against the fixed fields (name, type, id)
-  and every attribute cell's precomputed display text (reusing `attributeCellsByArtifact`, so
-  filtering does not re-scan raw attributes). A clear (X) suffix button resets it. The field
-  is a capped width (`.artifact-table__filter`: `width: 280px; max-width: 50%`), not
-  full-width; a flex spacer separates it from the right-aligned buttons.
-- **Branch context (right):** an info (`info_outline`) icon button whose tooltip shows
-  `Branch: {name} ({id})`. This surfaces the component's stored branch context. The branch
-  name is resolved from the effective branch id via `BranchInfoService.getBranch(id)`
-  (`@osee/shared/services`) as a `toSignal`, falling back to empty on error or a sentinel id.
-  "Effective branch" = the `branchId` input override if present, else the current branch from
-  `UiService` — so once an override is passed, the table keeps its own branch context
-  independent of the app's current branch.
-- **Help button (right):** see below.
-
-### Column header styling
-
-Header cells are bold (`font-weight: 600`) and use the **same page background** as the rest
-of the view (`--mat-sidenav-content-background-color`) rather than a distinct shade. The
-background is kept opaque (not transparent) because the header is `position: sticky` — a
-transparent header would let scrolled body rows bleed through.
-
-## Help — as built
-
-The component exposes a help button (right end of the toolbar) using the shared help-drawer
-system (`@osee/shared/components` help-drawer: `HelpButtonComponent`,
-`HelpTopicRegistryService`, `HelpAnchorDirective`), the same pattern used elsewhere in the web
-app (e.g. the markdown table dialog).
-
-- The component injects `HelpTopicRegistryService` and registers a topic `artifact-table`
-  (label "Artifact Table") during construction, pointing at
-  `assets/help/artifact-table/overview.md`. Registered sections mirror the markdown headings:
-  Branch context, Filtering, Columns, Sorting, Reordering columns, Resizing columns, Editing a
-  value (all anchored to `artifact-table-header`).
-- `<osee-help-button [topicId]="helpTopicId" />` is always available (shown for loading /
-  empty / populated states). Clicking it opens the shared help popup window on this topic.
-- The table element carries `oseeHelpAnchor="artifact-table-header"` so the topic's section
-  links highlight the table.
-- Help content lives at `web/apps/osee/src/assets/help/artifact-table/overview.md`. Keep that
-  markdown, the registered `sections` above, and this doc in sync when interactions change.
-
-## Inline editing (ctrl-click a cell) — as built
-
-Editing is gated by `canEdit() = editable() && branchType() !== 'baseline'`. The `editable`
-input already encodes "opened against a working branch" — the explorer sets the tab's
-`editable` from the branch type when opening the table from the hierarchy
-(`ArtifactExplorerTabService.addArtifactTableTab` → `editable = branchType === 'working'`); the
-`branchType !== 'baseline'` check (from `UiService.type`) is a safety net. `branchType` is a
-`toSignal` on the component (an earlier bug referenced an undefined `branchType()` — it must be
-declared).
-
-- **Interaction:** ctrl/cmd-click an editable cell to open an edit dialog for that single
-  attribute. Editable = any **attribute** column (skipping "not applicable" cells) **plus the
-  fixed Name column** — Name is just the NAME attribute, so `editableTypeIdFor` maps the `name`
-  field column to `ATTRIBUTETYPEIDENUM.NAME` and the rest of the flow is identical. Artifact
-  Type and Artifact Id are not editable. Editable cells show a `context-menu` cursor and a
-  hover tint (driven by `isCellEditable`). A plain click does nothing (so sorting/column
-  interactions are unaffected).
-- **Dialog, not a menu:** the editor opens in a `MatDialog` (`AttributeEditDialogComponent`,
-  `artifact-table/attribute-edit-dialog/`), **not** a `MatMenu`. A menu was tried first but its
-  overlay panel didn't carry the themed surface/text tokens (black text in dark mode) and its
-  small panel sizing crammed the rich editor widgets. The dialog themes correctly and sizes to
-  content (640px / max 90vw). It follows the mandatory dialog standards in
-  `web-coding-standards.md` (`<h1 mat-dialog-title>` with icon, `tw-pt-4` content, `mat-dialog-actions`
-  with a stroked button). The dialog provides `PendingAttributeValuesService` (editor-scoped,
-  not root).
-- **Editor reuse:** the dialog hosts the shared `PersistedArtifactAttributeEditorComponent` —
-  the same per-field auto-save editor the artifact explorer uses. It switches widget by
-  `attribute.storeType` (Boolean toggle, Enum select, Markdown, text) and persists via
-  `CurrentTransactionService` (`modifyArtifactAndMutate`, mapping an existing instance to `set`
-  and a new `id:'-1'` instance to `add`). Dirty tracking and conflict handling come with the
-  shared editor (`EditorDirtyService`, `@osee/shared/conflict-resolution`).
-- **Branch override:** the editor gained an optional `branchId` input, passed through to
-  `modifyArtifactAndMutate(..., branchIdOverride)`. The table/dialog pass the table's
-  `effectiveBranchId()` so edits target the table's bound branch rather than the app's current
-  branch (which can differ once a `branchId` override is in play).
-- **Flush on close:** text (`FocusLostInputComponent`) and markdown commit on a ~500ms
-  debounced blur / focusout. A dialog closing would destroy the editor before that fires and
-  lose the edit, so the editor exposes a public `saveNow()` that flushes the pending value
-  immediately; the dialog calls it on every close path (Done button + `beforeClosed()`, which
-  covers backdrop click and Escape). Enum/boolean save instantly on selection, so nothing is
-  pending for them.
-- **Attribute resolution:** the editor needs the full attribute (with `storeType` /
-  `enumOptions` / `multiplicity`), which the loaded `artifactWithRelations.attributes` may
-  lack. `validAttributeType` was extended to carry the type's full attribute `template` (from
-  `getArtifactTypeAttributes`), so `resolveEditableAttribute` enriches an existing instance, or
-  seeds a new (`id:'-1'`) instance for a valid-but-empty cell.
-
-### Component relocation (shared editor)
-
-`PersistedArtifactAttributeEditorComponent` was moved from
-`ple/artifact-explorer/lib/components/editor/attributes-editor-panel/persisted-artifact-attribute-editor/`
-to `shared/components/persisted-artifact-attribute-editor/` (exported from
-`@osee/shared/components`). It only ever depended on shared services (transactions,
-conflict-resolution, shared components), so it was a general-purpose editor misplaced in the
-explorer lib. Relocating it lets the shared artifact table reuse it without a `shared → feature`
-dependency; the explorer consumers (`attributes-editor-panel`, `attribute-group`) now import it
-from the shared location. It still imports its two sibling widgets (`FocusLostInputComponent`,
-`MarkdownEditorComponent`) by relative path to avoid a self-referential `@osee/shared/components`
-barrel cycle.
-
-### Live refresh (SSE) — as built
-
-The row-loading pipeline reloads on SSE change notifications, so local saves and remote edits
-are reflected without reopening the table. The `switchMap` over `(artifactIds, branchId,
-viewId)` builds a `reload$` trigger = `merge(changeNotification.forBranch(branchId)` filtered
-to the table's artifact ids, `changeNotification.resync$)` with `startWith(undefined)` for the
-initial load; each emission re-runs the `forkJoin` of `getArtifact` per id. Because
-`performMutation` feeds the same stream via `emitLocalChange`, the acting tab refreshes from its
-own write too. (Currently any change to one of the table's artifacts reloads **all** rows via a
-single `forkJoin`; fine for typical selection sizes. A future optimization could refetch only
-the changed id.)
-
-Saving from the ctrl-click dialog is confirmed working with the branch override and the
-`saveNow()` flush on close.
-
-### Batch editing (future)
-
-The current editing is per-cell (one attribute at a time, auto-saved). A future enhancement
-could batch edits across many rows/cells into a **single atomic transaction**
-(`createTx` + `modifyArtifact` per artifact + `performMutation`) for one commit / one undo
-point across a mass edit.
+The component registers topic `artifact-table` with `HelpTopicRegistryService` (content:
+`web/apps/osee/src/assets/help/artifact-table/overview.md`) and renders `<osee-help-button>`. The
+table carries `oseeHelpAnchor="artifact-table-header"`, and every registered section is anchored to it.
+Registered sections mirror the markdown `##` headings: Branch context, Filtering, Columns, Sorting,
+Reordering columns, Resizing columns, Editing a value, Large selections, Row density. Keep the
+markdown, the `sections` list in `artifact-table.component.ts` and this doc in sync.
 
 ## Artifact Explorer integration
 
-### 1. Multi-select in the hierarchy (new)
+- **Selection service**: `ArtifactHierarchySelectionService` (root-provided) holds the selection
+  shared by the recursive hierarchy: `toggle`, `selectRange`, `selectSingle`, `clear`, `isSelected`,
+  `selectedIds`. It also owns the flattened visible order: each `ArtifactHierarchyComponent` level
+  calls `registerLevel(levelKey, parentId, childIds)` and `unregisterLevel(levelKey)` on destroy, and
+  `visibleOrder` walks depth-first from `/197818` (`HIERARCHY_ROOT_ID`) using `${levelKey}/${childId}`,
+  descending only into expanded parents (`isExpanded(parentId, childId)`).
+- **Path-keyed levels**: `levelKey` is a computed on the hierarchy component: the parent hierarchy
+  component's `levelKey()` (found with `inject(ArtifactHierarchyComponent, { skipSelf: true, optional: true })`)
+  plus `'/' + artifactId()`. Two live instances for the same parent id register under different
+  keys and do not overwrite each other.
+- **Click handling** (`onArtifactClick`): shift = range across the whole tree's visible order, ctrl/cmd
+  = toggle, plain click = open the single artifact tab as before. Selected rows are highlighted. Esc
+  clears the selection (`(keydown.escape)` in `artifact-explorer-sidebar.component.html`).
+- **Context menu**: `ArtifactOperationsContextMenuComponent` has a client-only **Open in Table**
+  item (not gated on branch editability). It opens the current selection, or the right-clicked
+  artifact alone if that artifact is not selected; the label shows the count when more than one.
+- **Tab type**: `artifactTableTab` (`tabType: 'ArtifactTable'`, `artifactIds`, `editable`) in
+  `lib/types/artifact-explorer.ts`, part of the `tab` union and `TabType`.
+  `ArtifactExplorerTabService.addArtifactTableTab(ids)` opens or focuses a table tab on the current
+  branch/view, de-duplicates the id set order-insensitively per branch, titles it `Table (N artifacts)`,
+  sets `editable` from the branch type, and uses the `table_chart` icon.
+- **Tab rendering**: `artifact-tab-group.component.html` has `@case ('ArtifactTable')` rendering
+  `<osee-artifact-table [artifactIds]="tab.artifactIds" [editable]="tab.editable" />`.
 
-`ArtifactHierarchyComponent`
-(`ple/artifact-explorer/lib/components/hierarchy/artifact-hierarchy/`) currently has **no
-selection model** — a row click opens a single tab (`addTab(artifact)` →
-`tabService.addArtifactTab`). We add:
+### Known limitations
 
-- A selection set (signal) of selected artifact ids. Because the hierarchy is **recursive**
-  (one component instance per level), the selection state must live in a shared
-  service (e.g. `ArtifactHierarchySelectionService`, root- or feature-provided) rather than
-  in the component, so all levels read/write the same set.
-- Modifier-aware click handling on the row:
-  - plain click → existing behavior (open single tab) or set selection to just this row
-    (decide and document; keep existing single-tab-open behavior to avoid regressing muscle
-    memory, and treat ctrl/shift as the "select" gesture).
-  - ctrl/cmd-click → toggle this row in the selection.
-  - shift-click → range-select from the last anchor to this row (requires a flattened
-    visible-order list; derive from the expanded-state service).
-- Visual selected state on rows (background highlight).
+- Selection is keyed by artifact id. An artifact shown in two places at once highlights in both,
+  and a shift-range uses its first occurrence in `visibleOrder`.
+- A top-level `osee-artifact-hierarchy` rendered by `artifact-hierarchy-relation-side` (not nested
+  in another hierarchy component) gets key `/<id>`, is not reached from `/197818`, and does not
+  contribute to `visibleOrder`.
+- N requests load N artifacts (no batch-by-id endpoint).
 
-### 2. Context-menu action (extend)
+## Deferred work
 
-Each row already opens a `MatMenu` via `openContextMenu($event, artifact)` rendering
-`ArtifactOperationsContextMenuComponent`. That menu is driven by backend-supplied
-`operationTypes`. The "Open in Table" action is **client-only** (no backend operation
-type), so add it directly to the context-menu template as a static item, shown when the
-selection has 2+ artifacts (or always, defaulting to the right-clicked artifact). It calls
-`tabService.addArtifactTableTab(selectedIds)`.
+- **Column customization**: show/hide columns, and persisted per-user and global layouts (order,
+  widths, visibility, sort), modeled on `MimPreferencesService` + `ColumnPreferencesDialogComponent`
+  and `ArtifactExplorerPreferencesService` (its `updateArtifactExplorerPrefs` currently sends empty
+  `setAttributes` and must be extended to carry column config). A saved layout will override the
+  default column model; absent one, the default model applies unchanged. An explicit `columns` input
+  and an `artifactsSaved` output are possible additions with that work; neither exists today.
+- **Batch editing**: edits are per cell and auto-saved. Batching many cells into one atomic
+  transaction (`createTx` + `modifyArtifact` per artifact + `performMutation`) would give one commit
+  and one undo point.
+- **Batch load endpoint**: e.g. `POST /orcs/branch/{branch}/artifacts/byIds`.
 
-### 3. New tab type (extend the discriminated union)
+## Tests
 
-In `ple/artifact-explorer/lib/types/artifact-explorer.ts`:
-
-```ts
-export type artifactTableTab = {
-  tabType: 'ArtifactTable';
-  artifactIds: string[];
-  editable: boolean;        // explorer opens editable on a working branch, read-only otherwise
-} & abstractTab;
-
-export type tab = artifactTab | artifactTableTab;   // was: artifactTab
-export type TabType = 'Artifact' | 'ArtifactTable' | 'ChangeReport' | 'MarkdownEditor';
-```
-
-### 4. Tab service (extend)
-
-In `ArtifactExplorerTabService`:
-- `addArtifactTableTab(artifactIds: string[])` — builds an `artifactTableTab` on the current
-  branch/view, defaults `editable` from branch type (`working` → true), dedupes if a table
-  tab for the same id set already exists, titles it e.g. `Table (N artifacts)`.
-- Extend `getTabIcon` / `getTabIconClasses` for the `'ArtifactTable'` case (e.g. a
-  `table_chart` / `grid_on` material icon).
-
-### 5. Tab rendering (extend)
-
-In `artifact-tab-group.component.html`, add a `@case ('ArtifactTable')` to the existing
-`@switch (tab.tabType)` that renders:
-
-```html
-<osee-artifact-table
-  [artifactIds]="tab.artifactIds"
-  [editable]="tab.editable" />
-```
-
-`ArtifactTableComponent` is imported into `ArtifactTabGroupComponent.imports`.
-
-## Reuse vs. build
-
-Reuse:
-- `ArtifactExplorerHttpService.getartifactWithRelations` (per-id load)
-- `CurrentTransactionService` `createTx`/`modifyArtifact`/`performMutation` (atomic batch save)
-- `attribute` / `artifactWithRelations` types and store-type cell widgets
-- `UiService` / `CurrentBranchInfoService` (branch/view)
-- `MatTable` + `MatTableDataSource` (reference: `world/world.component.ts` for
-  sort/filter/data-source wiring)
-- `EditorDirtyService` + `@osee/shared/conflict-resolution`
-
-Build:
-- `ArtifactTableComponent` (shared)
-- hierarchy multi-select (selection service + modifier click handling)
-- `'ArtifactTable'` tab type, `addArtifactTableTab`, tab render case
-- context-menu "Open in Table" item
-
-## Known limitations / open decisions
-
-- No batch artifact-by-id endpoint yet (N calls). Propose a batch endpoint as follow-up.
-- Plain-click vs. modifier-click selection semantics in the hierarchy need a final call;
-  default proposal keeps single-click opening a single tab and uses ctrl/shift for
-  selection.
-- Column customization persistence (per-user + global) is deferred to a later commit;
-  model on MIM `MimPreferencesService` + `ColumnPreferencesDialogComponent` and the
-  existing `ArtifactExplorerPreferencesService` (note its `updateArtifactExplorerPrefs`
-  currently sends empty `setAttributes` and must be extended to carry column config).
+- Unit (Vitest): `artifact-table-column.spec.ts`, `artifact-table-rows.spec.ts`,
+  `artifact-table.component.spec.ts`, `attribute-edit-dialog/attribute-edit-dialog.component.spec.ts`,
+  and `lib/services/artifact-hierarchy-selection.service.spec.ts` in the explorer.
+- E2E (Playwright): project `Artifact Table Tests`, `playwright/specs/artifact-table/tests/artifact-table.e2e-spec.ts`
+  (multi-select + Open in Table, sort, filter, ctrl-click edit and save).
 
 ## Conventions
 

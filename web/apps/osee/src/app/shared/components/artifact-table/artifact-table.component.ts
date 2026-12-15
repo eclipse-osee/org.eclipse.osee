@@ -16,6 +16,7 @@ import {
 	Component,
 	computed,
 	effect,
+	ElementRef,
 	inject,
 	input,
 	linkedSignal,
@@ -58,14 +59,16 @@ import {
 	UiService,
 } from '@osee/shared/services';
 import {
+	bufferTime,
 	catchError,
 	combineLatest,
+	concatMap,
 	filter,
 	forkJoin,
 	map,
 	merge,
 	of,
-	startWith,
+	scan,
 	switchMap,
 } from 'rxjs';
 import { attribute } from '@osee/attributes/types';
@@ -82,10 +85,23 @@ import {
 	buildDefaultColumns,
 	validAttributeType,
 } from './artifact-table-column';
+import {
+	computeRowWindow,
+	mergeRefetchedRows,
+	OVERSCAN_ROWS,
+	ROW_HEIGHT,
+} from './artifact-table-rows';
 
 /** Default and minimum column widths, in pixels. */
 const DEFAULT_COLUMN_WIDTH = 180;
 const MIN_COLUMN_WIDTH = 60;
+
+/** Viewport height assumed until the scroll container has been measured. */
+const FALLBACK_VIEWPORT_HEIGHT = 600;
+
+/** Placeholder row that stands in for the rows above/below the rendered window. */
+type spacerRow = { id: '__top' | '__bottom'; spacerHeight: number };
+type tableRow = artifactWithRelations | spacerRow;
 
 /**
  * Reusable table that renders a set of artifacts (given a list of ids) as rows.
@@ -190,13 +206,23 @@ export class ArtifactTableComponent {
 				label: 'Editing a value',
 				anchorId: 'artifact-table-header',
 			},
+			{
+				id: 'large-selections',
+				label: 'Large selections',
+				anchorId: 'artifact-table-header',
+			},
+			{
+				id: 'row-density',
+				label: 'Row density',
+				anchorId: 'artifact-table-header',
+			},
 		],
 	});
 
 	/** Ids of the artifacts to load as rows. */
 	artifactIds = input.required<string[]>();
 
-	/** Reserved for a later edit mode; read-only until inline editing lands. */
+	/** Allows ctrl-click inline editing of cells; set by the tab service for working branches. */
 	editable = input<boolean>(false);
 
 	/** Optional branch override; defaults to the current branch from UiService. */
@@ -261,6 +287,21 @@ export class ArtifactTableComponent {
 		effect(() => {
 			this.dataSource.filter = this.filterText().trim().toLowerCase();
 		});
+		// Track the scroll container's height. The container only exists once rows have
+		// loaded, so observe it whenever it appears.
+		effect((onCleanup) => {
+			const container = this.scrollContainer()?.nativeElement;
+			if (!container) {
+				return;
+			}
+			this.scrollTop.set(container.scrollTop);
+			this.viewportHeight.set(container.clientHeight);
+			const observer = new ResizeObserver(() =>
+				this.viewportHeight.set(container.clientHeight)
+			);
+			observer.observe(container);
+			onCleanup(() => observer.disconnect());
+		});
 	}
 
 	onFilterInput(event: Event) {
@@ -286,27 +327,54 @@ export class ArtifactTableComponent {
 					return of<artifactWithRelations[]>([]);
 				}
 				const idSet = new Set(ids);
-				// Reload the rows whenever one of this table's artifacts changes on this branch
-				// (local saves feed the same stream via performMutation → emitLocalChange, so
-				// the acting tab refreshes too), or after an SSE reconnect. `startWith` does the
-				// initial load.
-				const reload$ = merge(
-					this.changeNotification
-						.forBranch(branchId)
-						.pipe(filter((inv) => idSet.has(inv.artifactId))),
-					this.changeNotification.resync$
-				).pipe(startWith(undefined));
-				return reload$.pipe(
-					switchMap(() =>
-						forkJoin(
-							ids.map((id) =>
-								this.artifactLoader.getArtifact(
-									branchId,
-									id,
-									viewId
+				// One failed row must not blank the table: it is left out of the fetch result,
+				// so the previous row (if any) is kept.
+				const fetchMany = (fetchIds: string[]) =>
+					forkJoin(
+						fetchIds.map((id) =>
+							this.artifactLoader
+								.getArtifact(branchId, id, viewId)
+								.pipe(
+									map(
+										(
+											artifact
+										): artifactWithRelations | undefined =>
+											artifact
+									),
+									catchError(() => of(undefined))
 								)
+						)
+					).pipe(
+						map((fetched) =>
+							fetched.filter(
+								(artifact): artifact is artifactWithRelations =>
+									artifact !== undefined
 							)
 						)
+					);
+				// Changes to this table's artifacts on this branch (local saves feed the same
+				// stream via performMutation -> emitLocalChange) are batched for ~100ms and
+				// only those rows are re-fetched.
+				const changed$ = this.changeNotification
+					.forBranch(branchId)
+					.pipe(
+						filter((inv) => idSet.has(inv.artifactId)),
+						map((inv) => inv.artifactId),
+						bufferTime(100),
+						filter((batch) => batch.length > 0),
+						map((batch) => [...new Set(batch)])
+					);
+				// An SSE reconnect reloads every row.
+				const resync$ = this.changeNotification.resync$.pipe(
+					map(() => ids)
+				);
+				// The first emission (all ids) is the initial load.
+				return merge(of(ids), changed$, resync$).pipe(
+					concatMap((fetchIds) => fetchMany(fetchIds)),
+					scan(
+						(current, fetched) =>
+							mergeRefetchedRows(ids, current, fetched),
+						[] as artifactWithRelations[]
 					)
 				);
 			})
@@ -318,15 +386,71 @@ export class ArtifactTableComponent {
 	protected data = computed(() => this.rows() ?? []);
 
 	/** Stable row identity for MatTable so rows are not torn down/rebuilt needlessly. */
-	protected trackByArtifactId = (
-		_index: number,
-		artifact: artifactWithRelations
-	) => artifact.id;
+	protected trackByRowId = (_index: number, row: tableRow) => row.id;
+
+	protected isSpacerRow = (_index: number, row: tableRow) =>
+		'spacerHeight' in row;
+	protected isDataRow = (_index: number, row: tableRow) =>
+		!('spacerHeight' in row);
+
+	// --- Row windowing (fixed-height rows inside the scroll container) ---
+
+	private scrollContainer =
+		viewChild<ElementRef<HTMLElement>>('scrollContainer');
+	private scrollTop = signal(0);
+	private viewportHeight = signal(0);
+	private scrollFrame = 0;
+
+	/** Rows after sort + filter, as produced by the data source. */
+	protected filteredRows = toSignal(this.dataSource.connect(), {
+		initialValue: [] as artifactWithRelations[],
+	});
+
+	/**
+	 * The slice of filtered rows to render, wrapped in a top and bottom spacer row that keep
+	 * the scrollable height equal to the full row count.
+	 */
+	protected windowedRows = computed<tableRow[]>(() => {
+		const rows = this.filteredRows();
+		const rowWindow = computeRowWindow({
+			scrollTop: this.scrollTop(),
+			viewportHeight: this.viewportHeight() || FALLBACK_VIEWPORT_HEIGHT,
+			rowCount: rows.length,
+			rowHeight: ROW_HEIGHT,
+			overscan: OVERSCAN_ROWS,
+		});
+		const result: tableRow[] = [];
+		if (rowWindow.topPad > 0) {
+			result.push({ id: '__top', spacerHeight: rowWindow.topPad });
+		}
+		result.push(...rows.slice(rowWindow.start, rowWindow.end));
+		if (rowWindow.bottomPad > 0) {
+			result.push({ id: '__bottom', spacerHeight: rowWindow.bottomPad });
+		}
+		return result;
+	});
+
+	/** Record the scroll position at most once per animation frame. */
+	onScroll(event: Event) {
+		if (this.scrollFrame !== 0) {
+			return;
+		}
+		const container = event.target as HTMLElement;
+		this.scrollFrame = requestAnimationFrame(() => {
+			this.scrollFrame = 0;
+			this.scrollTop.set(container.scrollTop);
+		});
+	}
 
 	/** Distinct artifact *type* ids present in the loaded rows. */
-	private artifactTypeIds = computed(() => [
-		...new Set(this.data().map((a) => a.typeId)),
-	]);
+	private artifactTypeIds = computed(
+		() => [...new Set(this.data().map((a) => a.typeId))],
+		{
+			// Same set of ids -> same value, so a row refetch does not refetch type metadata.
+			equal: (a, b) =>
+				a.length === b.length && a.every((id) => b.includes(id)),
+		}
+	);
 
 	/**
 	 * Valid attribute types per artifact type id, fetched once per distinct type in the
@@ -344,23 +468,43 @@ export class ArtifactTableComponent {
 						this.artifactUiService
 							.getArtifactTypeAttributes(typeId)
 							.pipe(
-								switchMap((attrs) =>
-									of<[string, validAttributeType[]]>([
-										typeId,
-										attrs.map((a) => ({
-											typeId: a.typeId as `${number}`,
-											label: a.name ?? a.typeId,
-											template: a,
-										})),
-									])
+								map((attrs): [string, validAttributeType[]] => [
+									typeId,
+									attrs.map((a) => ({
+										typeId: a.typeId as `${number}`,
+										label: a.name ?? a.typeId,
+										template: a,
+									})),
+								]),
+								// A failed type stays unresolved (omitted), so editing stays off for it.
+								catchError(() => of(undefined))
+							)
+					)
+				).pipe(
+					map(
+						(entries) =>
+							new Map(
+								entries.filter(
+									(
+										entry
+									): entry is [
+										string,
+										validAttributeType[],
+									] => entry !== undefined
 								)
 							)
 					)
-				).pipe(switchMap((entries) => of(new Map(entries))));
+				);
 			})
 		),
 		{ initialValue: new Map<string, validAttributeType[]>() }
 	);
+
+	/** True once metadata has resolved for every artifact type in the rows; gates editing. */
+	private metadataReady = computed(() => {
+		const valid = this.validTypesByArtifactType();
+		return this.artifactTypeIds().every((typeId) => valid.has(typeId));
+	});
 
 	/**
 	 * Precomputed attribute cell text per artifact, keyed artifactId -> attributeTypeId ->
@@ -417,10 +561,26 @@ export class ArtifactTableComponent {
 
 	/** O(1) cell lookup for the template: text, or `null` when not applicable. */
 	protected cellText(artifactId: string, typeId: string): string | null {
-		return (
-			this.attributeCellsByArtifact().get(artifactId)?.get(typeId) ?? ''
-		);
+		const text = this.attributeCellsByArtifact()
+			.get(artifactId)
+			?.get(typeId);
+		if (text !== undefined) {
+			return text;
+		}
+		// A column the row neither has nor allows (e.g. it comes from another artifact type in
+		// the selection) is "not applicable", once the row's type metadata is known.
+		return this.artifactIdsWithResolvedType().has(artifactId) ? null : '';
 	}
+
+	/** Ids of rows whose artifact type's valid attribute types have resolved. */
+	private artifactIdsWithResolvedType = computed(() => {
+		const validByType = this.validTypesByArtifactType();
+		return new Set<string>(
+			this.data()
+				.filter((artifact) => validByType.has(artifact.typeId))
+				.map((artifact) => artifact.id)
+		);
+	});
 
 	// --- Inline attribute editing (ctrl-click a cell) ---
 
@@ -443,7 +603,11 @@ export class ArtifactTableComponent {
 		artifact: artifactWithRelations,
 		column: artifactTableColumn
 	) {
-		if (!(event.ctrlKey || event.metaKey) || !this.canEdit()) {
+		if (
+			!(event.ctrlKey || event.metaKey) ||
+			!this.canEdit() ||
+			!this.metadataReady()
+		) {
 			return;
 		}
 		// Editable columns: any attribute column, plus the fixed Name column (Name is just the
@@ -485,7 +649,7 @@ export class ArtifactTableComponent {
 		artifact: artifactWithRelations,
 		column: artifactTableColumn
 	): boolean {
-		if (!this.canEdit()) {
+		if (!this.canEdit() || !this.metadataReady()) {
 			return false;
 		}
 		const typeId = this.editableTypeIdFor(column);
@@ -562,15 +726,26 @@ export class ArtifactTableComponent {
 
 	/**
 	 * The displayed columns. Seeded from {@link defaultColumns}; user drag-reordering mutates
-	 * this. It re-seeds whenever the default column set changes (e.g. a new artifact set), so
-	 * reordering is preserved within a given selection but not forced across selections.
+	 * this. When the default column set changes (e.g. a row refetch) the previous order is kept
+	 * for columns that still exist and new columns are appended in their default order.
 	 */
 	protected columns = linkedSignal<
 		artifactTableColumn[],
 		artifactTableColumn[]
 	>({
 		source: this.defaultColumns,
-		computation: (next) => next,
+		computation: (next, previous) => {
+			if (!previous) {
+				return next;
+			}
+			const nextByKey = new Map(next.map((c) => [c.key, c]));
+			const kept = previous.value.flatMap((c) => {
+				const column = nextByKey.get(c.key);
+				return column ? [column] : [];
+			});
+			const keptKeys = new Set(kept.map((c) => c.key));
+			return [...kept, ...next.filter((c) => !keptKeys.has(c.key))];
+		},
 	});
 
 	/** Per-column widths in pixels, keyed by column key (user resizes). */

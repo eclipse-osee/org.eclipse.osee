@@ -8,7 +8,7 @@ The info (ⓘ) button in the toolbar shows the branch this table is bound to —
 
 ## Filtering
 
-Use the filter box in the toolbar to narrow the rows. It matches your text (case-insensitive) against every visible column — the Name, Artifact Type, Artifact Id, and all attribute values. Clear the filter with the X button to show every row again.
+Use the filter box in the toolbar to narrow the rows. It matches your text (case-insensitive) against every visible column — the Name, Artifact Type, Artifact Id, and all attribute values. Clear the filter with the X button to show every row again. If nothing matches, a message below the column headers says so; change or clear the filter to see rows again. Your sort stays in place.
 
 ## Columns
 
@@ -38,7 +38,11 @@ Each column is separated by a vertical divider. Hover the divider until the resi
 
 ## Editing a value
 
-When the table is editable (opened against a working branch), hold **Ctrl** (or **Cmd** on Mac) and click an editable cell to open a dialog that edits that single value. The **Name** column and any attribute column are editable; **Artifact Type** and **Artifact Id** are not, and cells that don't apply to a row's artifact type (shown as a dash) can't be edited. The editor matches the attribute's type — a toggle for yes/no, a dropdown for enumerated values, markdown, or a text field — and saves automatically when you change the value or click away; close the dialog with **Done**.
+When the table is editable (opened against a working branch) and the column metadata has finished loading, hold **Ctrl** (or **Cmd** on Mac) and click an editable cell to open a dialog that edits that single value. The **Name** column and any attribute column are editable; **Artifact Type** and **Artifact Id** are not, and cells that don't apply to a row's artifact type (shown as a dash) can't be edited. The editor matches the attribute's type — a toggle for yes/no, a dropdown for enumerated values, markdown, or a text field — and saves automatically when you change the value or click away; close the dialog with **Done**.
+
+## Large selections
+
+With hundreds of artifacts the table only draws the rows near the visible area and fills the rest with blank space, so scrolling stays smooth. Sorting, filtering, and the scrollbar still cover every row. When another user changes one of the artifacts, only that row is refreshed, and your sort, filter, column order, and column widths are kept.
 
 ## Row density
 
