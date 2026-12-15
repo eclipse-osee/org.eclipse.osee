@@ -8,7 +8,7 @@ The info (ⓘ) button in the toolbar shows the branch this table is bound to —
 
 ## Filtering
 
-Use the filter box in the toolbar to narrow the rows. It matches your text (case-insensitive) against every visible column — the Name, Artifact Type, Artifact Id, and all attribute values. Clear the filter with the X button to show every row again. If nothing matches, a message below the column headers says so; change or clear the filter to see rows again. Your sort stays in place.
+Use the filter box in the toolbar to narrow the rows. It matches your text (case-insensitive) against every visible column — the Name, Artifact Type, Artifact Id, and all attribute values (for an attribute with several values, any one of them can match). Clear the filter with the X button to show every row again. If nothing matches, a message below the column headers says so; change or clear the filter to see rows again. Your sort stays in place.
 
 ## Columns
 
@@ -38,7 +38,17 @@ Each column is separated by a vertical divider. Hover the divider until the resi
 
 ## Editing a value
 
-When the table is editable (opened against a working branch) and the column metadata has finished loading, hold **Ctrl** (or **Cmd** on Mac) and click an editable cell to open a dialog that edits that single value. The **Name** column and any attribute column are editable; **Artifact Type** and **Artifact Id** are not, and cells that don't apply to a row's artifact type (shown as a dash) can't be edited. The editor matches the attribute's type — a toggle for yes/no, a dropdown for enumerated values, markdown, or a text field — and saves automatically when you change the value or click away; close the dialog with **Done**.
+When the table is editable (opened against a working branch) and the column metadata has finished loading, hold **Ctrl** (or **Cmd** on Mac) and click an editable cell to open a dialog that edits the attribute in that cell. The **Name** column and any attribute column are editable; **Artifact Type** and **Artifact Id** are not, and cells that don't apply to a row's artifact type (shown as a dash) can't be edited. The editor matches the attribute's type — a toggle for yes/no, a dropdown for enumerated values, markdown, or a text field — and saves automatically when you change the value or click away; close the dialog with **Done**.
+
+## Attributes with multiple values
+Some attributes can hold several values on one artifact. The table keeps one column per attribute and shows all of the values in the cell, separated by "; ". When a cell has more than one value, a small number after the text shows how many values there are, even if the text is cut off. Hover the cell to see each value on its own line. Sorting uses the combined text.
+
+Ctrl-click such a cell to edit every value in one dialog:
+- **Add Value** adds another value, pre-filled with the attribute's default. It only appears when the attribute allows another value; an attribute that holds at most one value only offers it while it is empty.
+- The remove button next to a value deletes it immediately, without asking for confirmation. It is disabled (hover for the reason) for the Name, and for the last value of an attribute that requires at least one.
+- An attribute with no values shows "No values." and, where allowed, **Add Value**.
+
+The dialog and the table cell update as soon as the change is saved.
 
 ## Large selections
 

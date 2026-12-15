@@ -111,6 +111,10 @@ shared by all three sites (create dialog, panel, group) so it can't drift.
 `@osee/attributes/constants`):
 
 - `isRequiredMultiplicity(attr)` — true for `EXACTLY_ONE` / `AT_LEAST_ONE`.
+- `isUnlimitedMultiplicity(attr)` — true for `ANY` / `AT_LEAST_ONE`.
+- `canAddAttributeInstance(attr, instanceCount)` — EXACTLY_ONE/ZERO_OR_ONE only with 0 instances;
+  ANY/AT_LEAST_ONE always; unknown multiplicity false. Used by the artifact table edit dialog
+  (the explorer's `AddAttributeDialogComponent` still has its own equivalent filter).
 - `isAttributeInstanceDeletable(attr, allAttributes)` — Name is never deletable;
   optional types (`ANY` / `ZERO_OR_ONE`) always are; required types only when
   more than one instance of that type exists (the minimum count must remain).

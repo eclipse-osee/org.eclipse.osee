@@ -1,5 +1,5 @@
 ---
-summary: "Reusable Artifact Table component: loads artifacts by id list, sortable/filterable/resizable columns, live refresh, ctrl-click single-attribute editing; first consumer is the Artifact Explorer multi-select 'Open in Table' tab"
+summary: "Reusable Artifact Table component: loads artifacts by id list, sortable/filterable/resizable columns, live refresh, ctrl-click editing of every instance of an attribute with add/delete; first consumer is the Artifact Explorer multi-select 'Open in Table' tab"
 tags: [artifact-table, artifact-explorer, attributes, reusable-component, tabs, transactions, column-preferences]
 fileMatch: "**/shared/components/artifact-table/**,**/ple/artifact-explorer/**"
 ---
@@ -38,6 +38,7 @@ Files:
 
 - `artifact-table.component.ts/.html/.scss`: the component (one `styleUrl`, no `::ng-deep`, no `:host`).
 - `artifact-table-column.ts`: `artifactTableColumn` type and `buildDefaultColumns`.
+- `artifact-table-cells.ts`: pure cell helpers (`buildCell`, `cellMatchesFilter`, `cellTooltip`, instance ordering, `enrichAttributeInstance`, `createSeededAttribute`, `getSeededDefaultValue`). Not in a barrel.
 - `artifact-table-rows.ts`: pure helpers `mergeRefetchedRows`, `computeRowWindow`, constants
   `ROW_HEIGHT` (32) and `OVERSCAN_ROWS`. Not in a barrel; import relatively.
 - `attribute-edit-dialog/attribute-edit-dialog.component.ts`: the edit dialog.
@@ -74,7 +75,8 @@ its audit or relation columns (candidates for the future column chooser).
 
 1. **Name**, **Artifact Type**, **Artifact Id**: fixed, always shown, in that order.
 2. **Populated attribute columns**: attribute types with a non-empty value on at least one
-   row, ordered by population count (descending), then label.
+   row, ordered by population count (descending), then label. The count is per artifact: a type
+   with three instances on one artifact counts once.
 3. **Valid-but-empty attribute columns**: types valid for at least one row's artifact type but
    populated on none, ordered by label. Headers are dimmed.
 
@@ -94,7 +96,7 @@ All client-side, in-memory state (not persisted).
 
 - **Sort**: `MatTableDataSource` + `MatSort`; each header is a `mat-sort-header` (asc, desc, none).
   `sortingDataAccessor`: `name` -> name, `type` -> typeName, `id` -> `Number(id)`, attribute
-  columns -> display text. The sorted column header is tinted, primary-colored and bold, and its
+  columns -> the joined cell text. The sorted column header is tinted, primary-colored and bold, and its
   body cells get a lighter tint (`activeSort()` signal from `matSortChange`).
 - **Reorder**: native HTML5 drag and drop on the header cells; the drop applies `moveItemInArray`
   to `columns`. CDK `cdkDropList` is not used because it did not register drops reliably on
@@ -126,7 +128,7 @@ A single row above the scroll container (the component owns its padding: `tw-p-4
 
 - **Filter** (left): an outlined input (`Filter artifacts`) bound to `filterText`; the trimmed,
   lowercased value goes to `dataSource.filter`. The predicate is a case-insensitive substring
-  match against name, type, id and every attribute cell's display text. A clear (X) button resets it.
+  match against name, type, id and every attribute cell's values (any instance matches). A clear (X) button resets it.
   If the filter is non-empty and matches no rows, the `<table>` stays mounted (so sort state is
   kept) and a message (`tw-p-4 tw-text-sm tw-opacity-50`) below it says to change or clear the filter.
 - **Branch info** (right): an info icon button whose tooltip shows `Branch: {name} ({id})`; the name
@@ -135,6 +137,22 @@ A single row above the scroll container (the component owns its padding: `tw-p-4
 
 Header cells are bold and use the page background (`--mat-sidenav-content-background-color`). The
 background stays opaque because the header is sticky; a transparent one would show scrolled rows.
+
+## Multi-instance attributes
+Columns stay keyed by attribute type id (one column per type, never one per instance).
+`attributeCellsByArtifact` is built once per data/metadata change (no per-cell scans in change
+detection): `artifactId -> typeId -> artifactTableCell | null`, where
+`artifactTableCell = { text, values, count }`. `null` is not-applicable; `EMPTY_CELL` is
+valid-but-empty.
+- **Cell display**: the non-blank instance values, in attribute-id order (compared numerically as
+  strings, since ids can exceed `Number.MAX_SAFE_INTEGER`), joined with `"; "` in the single-line
+  ellipsis cell. With more than one value a count badge (`tw-rounded-full tw-bg-background-hover`,
+  default text size, `aria-label="N values"`) sits after the text and never clips. The tooltip
+  (`title`) lists each value on its own line. A single value renders as before.
+- **Separator edge cases**: `text` is display-only and is not escaped. Badge count, tooltip and
+  filter use `values`, so a value containing `"; "` stays one value and the filter never matches
+  across a boundary. Blank/whitespace-only instances are dropped.
+- **Sort** uses `text`; **filter** matches if ANY value contains the filter.
 
 ## Editing (ctrl-click a cell)
 
@@ -153,18 +171,40 @@ The explorer sets `editable` from the branch type (`working` -> true) when openi
 - **Dialog**: `AttributeEditDialogComponent` (a `MatDialog`, not a `MatMenu`, because menu panels
   did not carry themed surface/text tokens and were too small for the rich editors). It follows the
   mandatory dialog standards (title with icon, `tw-pt-4` content, stroked Done button) and provides
-  `PendingAttributeValuesService` (editor-scoped).
+  `PendingAttributeValuesService` (editor-scoped). Title: edit icon, attribute type name, artifact
+  name (the group header already shows the count).
+- **Dialog data**: `{ artifactId, artifactName, applicability, typeId, template, row, branchId }`.
+  `row` is a `Signal` over the table's live `data()` (`rowById`), the same signal SSE refetches and
+  local saves write. The dialog derives its instances from it (filtered by type, ordered by id,
+  enriched with the type template), so an add or delete updates the dialog and the table cell
+  together with no extra subscription or request.
+- **Single vs grouped**: grouped (shared `AttributeFieldGroupComponent`, header "Name (N)", editors
+  with `showLabel=false`) when the type's multiplicity is ANY/AT_LEAST_ONE or more than one instance
+  exists; otherwise one labelled editor. Rows track `attr.id` so editors keep focus across refetches.
+- **Add**: an "Add Value" button shows only when `canAddAttributeInstance(template, count)` (shared,
+  `attributes/constants/multiplicity-rules.ts`): EXACTLY_ONE/ZERO_OR_ONE only with 0 instances,
+  ANY/AT_LEAST_ONE always. The new instance is seeded with the type default (token `value`, else
+  `false`/`0`/`''` by store type, same as the explorer) and persisted with
+  `modifyArtifactAndMutate(..., { add: [newAttr] }, branchId)`.
+- **Delete**: every instance has the shared `AttributeDeleteButtonComponent`, always visible, no
+  confirmation. Deletable per `isAttributeInstanceDeletable` (Name never; required types keep one);
+  otherwise disabled with a reason tooltip. Persists with `{ delete: [attr] }` and the branch override.
+- **Empty state**: zero instances shows "No values." and Add (when allowed). The dialog never opens
+  a blank `id:'-1'` editor.
+- **Busy guard**: add/delete disable from the click until the row's instance count changes (3 s
+  fallback, cleared on error and destroy), so a second click cannot act on a stale count.
 - **Editor**: the shared `PersistedArtifactAttributeEditorComponent` (the explorer's per-field
-  auto-save editor), switching widget by `storeType`. It persists through `CurrentTransactionService`
-  (existing instance -> `set`, new `id:'-1'` instance -> `add`). It has an optional `branchId` input,
+  auto-save editor), one per instance, switching widget by `storeType`. It persists through
+  `CurrentTransactionService` (existing instance -> `set`, new `id:'-1'` instance -> `add`). It has an optional `branchId` input,
   passed as the table's `effectiveBranchId()` so edits target the table's branch. The explorer's
   behavior is unchanged.
 - **Flush on close**: text and markdown commit on a debounced blur, which a closing dialog would
-  lose. The editor's public `saveNow()` flushes immediately, and the dialog calls it on Done and on
-  `beforeClosed()` (backdrop click, Escape).
-- **Attribute resolution**: `validAttributeType` carries the type's full attribute `template`, so
-  `resolveEditableAttribute` enriches an existing instance or seeds a new `id:'-1'` one for a
-  valid-but-empty cell.
+  lose. The editor's public `saveNow()` flushes immediately, and the dialog calls it on EVERY
+  instance editor (`viewChildren`) on Done and on `beforeClosed()` (backdrop click, Escape). Dirty
+  and pending tracking is per instance id, so add/delete never touch other editors' unsaved edits;
+  deleting an instance discards its own pending edit.
+- **Attribute resolution**: `validAttributeType` carries the type's full attribute `template`;
+  `resolveEditableTemplate` passes it (or the first existing instance's metadata) to the dialog.
 - **Relocation**: the editor moved to `shared/components/persisted-artifact-attribute-editor/`
   (exported from `@osee/shared/components`) so `shared/` can reuse it without depending on the
   explorer. It imports its sibling widgets (`FocusLostInputComponent`, `MarkdownEditorComponent`) by
@@ -176,7 +216,7 @@ The component registers topic `artifact-table` with `HelpTopicRegistryService` (
 `web/apps/osee/src/assets/help/artifact-table/overview.md`) and renders `<osee-help-button>`. The
 table carries `oseeHelpAnchor="artifact-table-header"`, and every registered section is anchored to it.
 Registered sections mirror the markdown `##` headings: Branch context, Filtering, Columns, Sorting,
-Reordering columns, Resizing columns, Editing a value, Large selections, Row density. Keep the
+Reordering columns, Resizing columns, Editing a value, Attributes with multiple values, Large selections, Row density. Keep the
 markdown, the `sections` list in `artifact-table.component.ts` and this doc in sync.
 
 ## Artifact Explorer integration
@@ -229,11 +269,11 @@ markdown, the `sections` list in `artifact-table.component.ts` and this doc in s
 
 ## Tests
 
-- Unit (Vitest): `artifact-table-column.spec.ts`, `artifact-table-rows.spec.ts`,
+- Unit (Vitest): `artifact-table-cells.spec.ts`, `artifact-table-column.spec.ts`, `artifact-table-rows.spec.ts`,
   `artifact-table.component.spec.ts`, `attribute-edit-dialog/attribute-edit-dialog.component.spec.ts`,
   and `lib/services/artifact-hierarchy-selection.service.spec.ts` in the explorer.
 - E2E (Playwright): project `Artifact Table Tests`, `playwright/specs/artifact-table/tests/artifact-table.e2e-spec.ts`
-  (multi-select + Open in Table, sort, filter, ctrl-click edit and save).
+  (multi-select + Open in Table, sort, filter, ctrl-click edit and save, add/delete an attribute instance).
 
 ## Conventions
 

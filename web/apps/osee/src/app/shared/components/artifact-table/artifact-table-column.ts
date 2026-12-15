@@ -99,6 +99,8 @@ export function buildDefaultColumns(
 	const labels = new Map<`${number}`, string>();
 
 	for (const artifact of artifacts) {
+		// Count each type once per artifact, however many instances it has.
+		const populatedHere = new Set<`${number}`>();
 		for (const attr of artifact.attributes) {
 			const typeId = attr.typeId as `${number}`;
 			// Skip types already shown as a fixed field column (e.g. Name).
@@ -108,7 +110,12 @@ export function buildDefaultColumns(
 			if (attr.name && !labels.has(typeId)) {
 				labels.set(typeId, attr.name);
 			}
-			if (isValidAttr(attr) && hasValue(attr.value)) {
+			if (
+				isValidAttr(attr) &&
+				hasValue(attr.value) &&
+				!populatedHere.has(typeId)
+			) {
+				populatedHere.add(typeId);
 				populationCount.set(
 					typeId,
 					(populationCount.get(typeId) ?? 0) + 1

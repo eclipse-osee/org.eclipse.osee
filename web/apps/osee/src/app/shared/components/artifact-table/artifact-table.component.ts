@@ -76,6 +76,15 @@ import {
 	ATTRIBUTETYPEID,
 	ATTRIBUTETYPEIDENUM,
 } from '@osee/attributes/constants';
+import {
+	artifactTableCell,
+	buildCell,
+	cellMatchesFilter,
+	cellTooltip,
+	EMPTY_CELL,
+	enrichAttributeInstance,
+	sortInstancesById,
+} from './artifact-table-cells';
 import { HelpAnchorDirective } from '../help-drawer/help-anchor.directive';
 import { HelpButtonComponent } from '../help-drawer/help-button.component';
 import { HelpTopicRegistryService } from '../help-drawer/help-topic-registry.service';
@@ -204,6 +213,11 @@ export class ArtifactTableComponent {
 			{
 				id: 'editing-a-value',
 				label: 'Editing a value',
+				anchorId: 'artifact-table-header',
+			},
+			{
+				id: 'attributes-with-multiple-values',
+				label: 'Attributes with multiple values',
 				anchorId: 'artifact-table-header',
 			},
 			{
@@ -514,63 +528,88 @@ export class ArtifactTableComponent {
 	 */
 	private attributeCellsByArtifact = computed(() => {
 		const validByType = this.validTypesByArtifactType();
-		const result = new Map<string, Map<string, string | null>>();
+		const result = new Map<string, Map<string, artifactTableCell | null>>();
 
 		for (const artifact of this.data()) {
-			// Index this artifact's attributes by type id once.
+			// Index ALL of this artifact's attribute instances by type id once.
 			const byType = new Map<
 				string,
-				(typeof artifact.attributes)[number]
+				(typeof artifact.attributes)[number][]
 			>();
 			for (const attr of artifact.attributes) {
-				if (!byType.has(attr.typeId)) {
-					byType.set(attr.typeId, attr);
+				const list = byType.get(attr.typeId);
+				if (list) {
+					list.push(attr);
+				} else {
+					byType.set(attr.typeId, [attr]);
 				}
 			}
 			const validTypeIds = new Set<string>(
 				(validByType.get(artifact.typeId) ?? []).map((vt) => vt.typeId)
 			);
 
-			const cells = new Map<string, string | null>();
+			const cells = new Map<string, artifactTableCell | null>();
 			// Union of attribute types this row has or could have.
 			const typeIds = new Set<string>([
 				...byType.keys(),
 				...validTypeIds,
 			]);
 			for (const typeId of typeIds) {
-				const attr = byType.get(typeId);
-				if (attr === undefined) {
-					// Not present: valid-but-empty ('') vs not-applicable (null).
-					cells.set(typeId, validTypeIds.has(typeId) ? '' : null);
+				const instances = byType.get(typeId);
+				if (instances === undefined) {
+					// Not present: valid-but-empty vs not-applicable (null).
+					cells.set(
+						typeId,
+						validTypeIds.has(typeId) ? EMPTY_CELL : null
+					);
 					continue;
 				}
-				if (
+				const values = sortInstancesById(instances).flatMap((attr) =>
 					isValidAttr(attr) &&
 					attr.value !== null &&
 					attr.value !== undefined
-				) {
-					cells.set(typeId, `${attr.value}`);
-				} else {
-					cells.set(typeId, '');
-				}
+						? [`${attr.value}`]
+						: []
+				);
+				cells.set(typeId, buildCell(values));
 			}
 			result.set(artifact.id, cells);
 		}
 		return result;
 	});
 
-	/** O(1) cell lookup for the template: text, or `null` when not applicable. */
-	protected cellText(artifactId: string, typeId: string): string | null {
-		const text = this.attributeCellsByArtifact()
+	/**
+	 * O(1) cell lookup for the template: the cell, or `null` when not applicable. A column the
+	 * row neither has nor allows (e.g. it comes from another artifact type in the selection) is
+	 * "not applicable", once the row's type metadata is known.
+	 */
+	protected cellInfo(
+		artifactId: string,
+		typeId: string
+	): artifactTableCell | null {
+		const cell = this.attributeCellsByArtifact()
 			.get(artifactId)
 			?.get(typeId);
-		if (text !== undefined) {
-			return text;
+		if (cell !== undefined) {
+			return cell;
 		}
-		// A column the row neither has nor allows (e.g. it comes from another artifact type in
-		// the selection) is "not applicable", once the row's type metadata is known.
-		return this.artifactIdsWithResolvedType().has(artifactId) ? null : '';
+		return this.artifactIdsWithResolvedType().has(artifactId)
+			? null
+			: EMPTY_CELL;
 	}
+
+	/** Joined display text, or `null` when not applicable. */
+	protected cellText(artifactId: string, typeId: string): string | null {
+		return this.cellInfo(artifactId, typeId)?.text ?? null;
+	}
+
+	/** Tooltip for a multi-value cell: one value per line. */
+	protected cellTooltip = cellTooltip;
+
+	/** Rows by artifact id; the dialog reads its live row from here. */
+	private rowById = computed(
+		() => new Map(this.data().map((artifact) => [artifact.id, artifact]))
+	);
 
 	/** Ids of rows whose artifact type's valid attribute types have resolved. */
 	private artifactIdsWithResolvedType = computed(() => {
@@ -626,16 +665,20 @@ export class ArtifactTableComponent {
 		event.preventDefault();
 		event.stopPropagation();
 
-		const attr = this.resolveEditableAttribute(artifact, typeId);
-		if (!attr) {
+		const template = this.resolveEditableTemplate(artifact, typeId);
+		if (!template) {
 			return;
 		}
+		const artifactId = artifact.id;
 		this.dialog.open(AttributeEditDialogComponent, {
 			data: {
-				artifactId: artifact.id,
+				artifactId,
 				artifactName: artifact.name,
 				applicability: artifact.applicability,
-				attr,
+				typeId,
+				template,
+				// Live row: SSE refetches and local saves both write `data()`.
+				row: computed(() => this.rowById().get(artifactId)),
 				branchId: this.effectiveBranchId(),
 			},
 			autoFocus: 'dialog',
@@ -684,39 +727,24 @@ export class ArtifactTableComponent {
 	}
 
 	/**
-	 * Build the attribute object the editor needs: the existing instance from the row when
-	 * present (enriched with store-type metadata from the valid-type template), otherwise a
-	 * new (`id:'-1'`) instance seeded from the type template so a blank cell can be filled.
+	 * The attribute type template the dialog needs (store type, enum options, multiplicity):
+	 * the valid-type template for the row's artifact type, else the row's first existing
+	 * instance of the type enriched with whatever metadata it carries.
 	 */
-	private resolveEditableAttribute(
+	private resolveEditableTemplate(
 		artifact: artifactWithRelations,
 		typeId: `${number}`
 	): attribute<string, ATTRIBUTETYPEID> | undefined {
 		const template = this.validTypesByArtifactType()
 			.get(artifact.typeId)
 			?.find((vt) => vt.typeId === typeId)?.template;
-
+		if (template) {
+			return template;
+		}
 		const existing = artifact.attributes.find((a) => a.typeId === typeId);
-		if (existing) {
-			// Enrich with store-type metadata the loaded attribute may lack.
-			return {
-				...existing,
-				name: existing.name ?? template?.name,
-				storeType: existing.storeType ?? template?.storeType,
-				enumOptions: existing.enumOptions ?? template?.enumOptions,
-				multiplicity: existing.multiplicity ?? template?.multiplicity,
-			} as attribute<string, ATTRIBUTETYPEID>;
-		}
-		if (!template) {
-			return undefined;
-		}
-		// New instance for a valid-but-empty attribute.
-		return {
-			...template,
-			id: '-1',
-			gammaId: '-1',
-			value: '',
-		} as attribute<string, ATTRIBUTETYPEID>;
+		return existing
+			? enrichAttributeInstance(existing, undefined)
+			: undefined;
 	}
 
 	/** The default columns computed from the selection (pre-reorder). */
@@ -956,8 +984,8 @@ export class ArtifactTableComponent {
 		}
 		const cells = this.attributeCellsByArtifact().get(artifact.id);
 		if (cells) {
-			for (const text of cells.values()) {
-				if (text && text.toLowerCase().includes(filter)) {
+			for (const cell of cells.values()) {
+				if (cell && cellMatchesFilter(cell, filter)) {
 					return true;
 				}
 			}

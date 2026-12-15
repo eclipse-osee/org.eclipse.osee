@@ -156,4 +156,20 @@ describe('buildDefaultColumns', () => {
 		);
 		expect(columns.find((c) => c.key === '5')?.label).toBe('5');
 	});
+
+	it('counts a type once per artifact however many instances it has', () => {
+		const columns = buildDefaultColumns(
+			[
+				artifact('1', '10', [
+					attr('5', 'Multi', 'a', '1'),
+					attr('5', 'Multi', 'b', '2'),
+					attr('5', 'Multi', 'c', '3'),
+				]),
+				artifact('2', '10', [attr('6', 'Two', 'x')]),
+				artifact('3', '10', [attr('6', 'Two', 'y')]),
+			],
+			new Map()
+		);
+		expect(keys(columns).slice(3)).toEqual(['6', '5']);
+	});
 });

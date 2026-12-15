@@ -279,6 +279,116 @@ describe('ArtifactTableComponent', () => {
 		});
 	});
 
+	describe('multi-instance cells', () => {
+		const multiRow = (
+			id: string,
+			values: string[]
+		): artifactWithRelations => {
+			const base = makeRow(id, `Row ${id}`);
+			return {
+				...base,
+				attributes: [
+					base.attributes[0],
+					// Out of id order on purpose: cells order by instance id.
+					...values
+						.map((value, i) => ({
+							...attr(DESCRIPTION_TYPE, 'Description', value),
+							id: `${900 + i}` as `${number}`,
+						}))
+						.reverse(),
+				],
+			};
+		};
+		const info = (id: string) =>
+			(
+				component as unknown as {
+					cellInfo: (
+						a: string,
+						t: string
+					) => {
+						text: string;
+						values: string[];
+						count: number;
+					} | null;
+				}
+			).cellInfo(id, DESCRIPTION_TYPE);
+		const sortValue = (id: string) =>
+			component['dataSource'].sortingDataAccessor(
+				rowsById.get(id) as artifactWithRelations,
+				DESCRIPTION_TYPE
+			);
+		const matches = (id: string, filter: string) =>
+			component['dataSource'].filterPredicate(
+				rowsById.get(id) as artifactWithRelations,
+				filter
+			);
+		const badges = () =>
+			fixture.nativeElement.querySelectorAll(
+				'[aria-label$=" values"]'
+			) as NodeListOf<HTMLElement>;
+
+		beforeEach(() =>
+			create([
+				multiRow('1', ['first', 'second; part', 'third']),
+				multiRow('2', ['solo']),
+				multiRow('3', ['', '  ']),
+			])
+		);
+
+		it('joins every value in instance-id order with a count', () => {
+			expect(info('1')).toEqual({
+				text: 'first; second; part; third',
+				values: ['first', 'second; part', 'third'],
+				count: 3,
+			});
+			expect(cellText('1', DESCRIPTION_TYPE)).toBe(
+				'first; second; part; third'
+			);
+		});
+
+		it('treats blank-only instances as a valid-but-empty cell', () => {
+			expect(info('3')?.count).toBe(0);
+			expect(cellText('3', DESCRIPTION_TYPE)).toBe('');
+		});
+
+		it('sorts on the joined text', () => {
+			expect(sortValue('1')).toBe('first; second; part; third');
+			expect(sortValue('2')).toBe('solo');
+		});
+
+		it('filters on any instance but not across a boundary', () => {
+			expect(matches('1', 'third')).toBe(true);
+			expect(matches('1', 'second; part')).toBe(true);
+			expect(matches('1', 'first; second')).toBe(false);
+			expect(matches('1', 'first; third')).toBe(false);
+			expect(matches('2', 'third')).toBe(false);
+		});
+
+		it('shows a count badge only when there are several values', () => {
+			expect(badges().length).toBe(1);
+			expect(badges()[0].textContent?.trim()).toBe('3');
+			expect(badges()[0].getAttribute('aria-label')).toBe('3 values');
+		});
+
+		it('lists each value on its own line in the tooltip', () => {
+			const tooltip = fixture.nativeElement.querySelector(
+				'span[title*="\n"]'
+			) as HTMLElement;
+			expect(tooltip.getAttribute('title')).toBe(
+				'first\nsecond; part\nthird'
+			);
+		});
+
+		it('keeps the single-value title and the not-applicable dash', () => {
+			const solo = Array.from(
+				fixture.nativeElement.querySelectorAll(
+					'span.artifact-table__ellipsis'
+				) as NodeListOf<HTMLElement>
+			).find((el) => el.textContent?.trim() === 'solo');
+			expect(solo?.getAttribute('title')).toBe('solo');
+		});
+	});
+
 	describe('editing gate', () => {
 		it('is not editable when the editable input is false', () => {
 			create([makeRow('1', 'One')], false);

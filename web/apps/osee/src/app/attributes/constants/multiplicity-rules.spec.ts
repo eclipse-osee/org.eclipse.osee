@@ -12,8 +12,10 @@
  **********************************************************************/
 import { MULTIPLICITY_ID } from './multiplicity-id';
 import {
+	canAddAttributeInstance,
 	isAttributeInstanceDeletable,
 	isRequiredMultiplicity,
+	isUnlimitedMultiplicity,
 } from './multiplicity-rules';
 
 type TestAttr = {
@@ -131,6 +133,46 @@ describe('multiplicity-rules', () => {
 				multiplicity: { id: MULTIPLICITY_ID.EXACTLY_ONE },
 			};
 			expect(isAttributeInstanceDeletable(attr, [attr])).toBe(false);
+		});
+	});
+
+	describe('canAddAttributeInstance', () => {
+		const cases: [string, string, number, boolean][] = [
+			['EXACTLY_ONE', MULTIPLICITY_ID.EXACTLY_ONE, 0, true],
+			['EXACTLY_ONE', MULTIPLICITY_ID.EXACTLY_ONE, 1, false],
+			['EXACTLY_ONE', MULTIPLICITY_ID.EXACTLY_ONE, 2, false],
+			['ZERO_OR_ONE', MULTIPLICITY_ID.ZERO_OR_ONE, 0, true],
+			['ZERO_OR_ONE', MULTIPLICITY_ID.ZERO_OR_ONE, 1, false],
+			['ZERO_OR_ONE', MULTIPLICITY_ID.ZERO_OR_ONE, 2, false],
+			['ANY', MULTIPLICITY_ID.ANY, 0, true],
+			['ANY', MULTIPLICITY_ID.ANY, 1, true],
+			['ANY', MULTIPLICITY_ID.ANY, 2, true],
+			['AT_LEAST_ONE', MULTIPLICITY_ID.AT_LEAST_ONE, 0, true],
+			['AT_LEAST_ONE', MULTIPLICITY_ID.AT_LEAST_ONE, 1, true],
+			['AT_LEAST_ONE', MULTIPLICITY_ID.AT_LEAST_ONE, 2, true],
+		];
+		it.each(cases)('%s with %i instances', (_name, id, count, expected) => {
+			expect(
+				canAddAttributeInstance(
+					{ typeId: 'a', multiplicity: { id } },
+					count
+				)
+			).toBe(expected);
+		});
+		it('is false when multiplicity is missing', () => {
+			expect(canAddAttributeInstance({ typeId: 'a' }, 0)).toBe(false);
+		});
+	});
+
+	describe('isUnlimitedMultiplicity', () => {
+		it('is true for ANY and AT_LEAST_ONE only', () => {
+			const unlimited = (id?: string) =>
+				isUnlimitedMultiplicity({ typeId: 'a', multiplicity: { id } });
+			expect(unlimited(MULTIPLICITY_ID.ANY)).toBe(true);
+			expect(unlimited(MULTIPLICITY_ID.AT_LEAST_ONE)).toBe(true);
+			expect(unlimited(MULTIPLICITY_ID.EXACTLY_ONE)).toBe(false);
+			expect(unlimited(MULTIPLICITY_ID.ZERO_OR_ONE)).toBe(false);
+			expect(unlimited()).toBe(false);
 		});
 	});
 });

@@ -184,14 +184,31 @@
 										}
 									}
 									@case ('attribute') {
-										@let cell =
-											cellText(artifact.id, column.key);
-										@if (cell === null) {
+										@let info =
+											cellInfo(artifact.id, column.key);
+										@let cell = info?.text ?? null;
+										@if (info === null || cell === null) {
 											<span
 												class="tw-opacity-30"
 												title="Not applicable for this artifact type"
 												>&mdash;</span
 											>
+										} @else if (info.count > 1) {
+											<span
+												class="tw-flex tw-items-center tw-gap-1">
+												<span
+													class="artifact-table__ellipsis tw-min-w-0"
+													[title]="cellTooltip(info)"
+													>{{ cell }}</span
+												>
+												<span
+													class="tw-shrink-0 tw-rounded-full tw-bg-background-hover tw-px-2 tw-text-foreground-base"
+													[attr.aria-label]="
+														info.count + ' values'
+													"
+													>{{ info.count }}</span
+												>
+											</span>
 										} @else {
 											<span
 												class="artifact-table__ellipsis"

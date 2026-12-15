@@ -65,3 +65,31 @@ export function isAttributeInstanceDeletable(
 	).length;
 	return instanceCount > 1;
 }
+
+/** True when the attribute type allows any number of instances (ANY or AT_LEAST_ONE). */
+export function isUnlimitedMultiplicity(attr: MultiplicityAttribute): boolean {
+	const id = attr.multiplicity?.id;
+	return id === MULTIPLICITY_ID.ANY || id === MULTIPLICITY_ID.AT_LEAST_ONE;
+}
+
+/**
+ * Whether another instance of the type may be added, given how many exist:
+ * EXACTLY_ONE / ZERO_OR_ONE allow an add only when there are none; ANY /
+ * AT_LEAST_ONE always allow it. Unknown multiplicity is conservatively false.
+ */
+export function canAddAttributeInstance(
+	attr: MultiplicityAttribute,
+	instanceCount: number
+): boolean {
+	if (isUnlimitedMultiplicity(attr)) {
+		return true;
+	}
+	const id = attr.multiplicity?.id;
+	if (
+		id === MULTIPLICITY_ID.EXACTLY_ONE ||
+		id === MULTIPLICITY_ID.ZERO_OR_ONE
+	) {
+		return instanceCount < 1;
+	}
+	return false;
+}
