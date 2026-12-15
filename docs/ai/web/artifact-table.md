@@ -177,7 +177,15 @@ The explorer sets `editable` from the branch type (`working` -> true) when openi
   `row` is a `Signal` over the table's live `data()` (`rowById`), the same signal SSE refetches and
   local saves write. The dialog derives its instances from it (filtered by type, ordered by id,
   enriched with the type template), so an add or delete updates the dialog and the table cell
-  together with no extra subscription or request.
+  together with no extra subscription or request. `branchId` is also a `Signal` (the table's
+  `effectiveBranchId`), read at each add, delete and save, so a tab repointed on rebaseline while
+  the dialog is open moves the dialog's writes to the new branch instead of the retired one.
+- **Dialog lifetime**: the dialog sits on the root overlay, so the table closes it in its
+  `DestroyRef.onDestroy`. The explorer closes a table tab when its branch is committed, deleted or
+  purged; without this the dialog would outlive the tab and keep writing to that branch (a purged
+  branch fails with `ItemDoesNotExist: "BranchId ... does not exist"` from `/orcs/txs`). Closing
+  still runs the flush below. A branch removed with no branch event (e.g. a database
+  re-initialization) is not detected; the failed write shows the usual error text.
 - **Single vs grouped**: grouped (shared `AttributeFieldGroupComponent`, header "Name (N)", editors
   with `showLabel=false`) when the type's multiplicity is ANY/AT_LEAST_ONE or more than one instance
   exists; otherwise one labelled editor. Rows track `attr.id` so editors keep focus across refetches.
@@ -196,7 +204,7 @@ The explorer sets `editable` from the branch type (`working` -> true) when openi
 - **Editor**: the shared `PersistedArtifactAttributeEditorComponent` (the explorer's per-field
   auto-save editor), one per instance, switching widget by `storeType`. It persists through
   `CurrentTransactionService` (existing instance -> `set`, new `id:'-1'` instance -> `add`). It has an optional `branchId` input,
-  passed as the table's `effectiveBranchId()` so edits target the table's branch. The explorer's
+  bound to the dialog's live `branchId()` so edits target the table's current branch. The explorer's
   behavior is unchanged.
 - **Flush on close**: text and markdown commit on a debounced blur, which a closing dialog would
   lose. The editor's public `saveNow()` flushes immediately, and the dialog calls it on EVERY
@@ -243,7 +251,9 @@ markdown, the `sections` list in `artifact-table.component.ts` and this doc in s
   branch/view, de-duplicates the id set order-insensitively per branch, titles it `Table (N artifacts)`,
   sets `editable` from the branch type, and uses the `table_chart` icon.
 - **Tab rendering**: `artifact-tab-group.component.html` has `@case ('ArtifactTable')` rendering
-  `<osee-artifact-table [artifactIds]="tab.artifactIds" [editable]="tab.editable" />`.
+  `<osee-artifact-table [artifactIds]="tab.artifactIds" [editable]="tab.editable" [branchId]="tab.branchId" [viewId]="tab.viewId" />`.
+  The tab must bind its branch/view: without it the table follows the app's current branch, so dialog add/edit/delete
+  would target whichever branch is current instead of the one the tab was opened on (and a tab repointed on rebaseline would not follow).
 
 ### Known limitations
 

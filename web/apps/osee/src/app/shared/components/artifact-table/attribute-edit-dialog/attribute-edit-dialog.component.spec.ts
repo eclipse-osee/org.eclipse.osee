@@ -28,9 +28,13 @@ import { artifactWithRelationsMock } from '@osee/artifact-with-relations/testing
 import { artifactWithRelations } from '@osee/artifact-with-relations/types';
 import { ATTRIBUTETYPEID, MULTIPLICITY_ID } from '@osee/attributes/constants';
 import { attribute } from '@osee/attributes/types';
-import { UiService } from '@osee/shared/services';
+import { ArtifactLoaderService } from '@osee/artifact-with-relations/services';
+import {
+	ArtifactChangeNotificationService,
+	UiService,
+} from '@osee/shared/services';
 import { CurrentTransactionService } from '@osee/transactions/services';
-import { of, Subject } from 'rxjs';
+import { NEVER, of, Subject } from 'rxjs';
 import { AttributeDeleteButtonComponent } from '../../attributes-editor/attribute-delete-button/attribute-delete-button.component';
 import { AttributeFieldGroupComponent } from '../../attributes-editor/attribute-field-group/attribute-field-group.component';
 import { PersistedArtifactAttributeEditorComponent } from '../../persisted-artifact-attribute-editor/persisted-artifact-attribute-editor.component';
@@ -56,6 +60,7 @@ class EditorStubComponent {
 	artifactApplicability = input<applic>();
 	branchId = input<string>();
 	showLabel = input<boolean>(true);
+	conflicted = input<boolean>(false);
 	readonly saveNow = vi.fn();
 }
 
@@ -79,7 +84,12 @@ describe('AttributeEditDialogComponent', () => {
 	let fixture: ComponentFixture<AttributeEditDialogComponent>;
 	let beforeClosed$: Subject<void>;
 	let row: ReturnType<typeof signal<artifactWithRelations | undefined>>;
-	const dialogRef = { close: vi.fn(), beforeClosed: vi.fn() };
+	// close() emits beforeClosed like the real MatDialogRef, so Done exercises the same hook.
+	const dialogRef = {
+		close: vi.fn(),
+		beforeClosed: vi.fn(),
+		disableClose: false as boolean | undefined,
+	};
 	const tx = { modifyArtifactAndMutate: vi.fn() };
 	const ui = { ErrorText: '' };
 
@@ -115,7 +125,8 @@ describe('AttributeEditDialogComponent', () => {
 				...template,
 			} as attribute<string, ATTRIBUTETYPEID>,
 			row,
-			branchId: '99',
+			branchId: signal('99'),
+			viewId: signal('0'),
 		};
 		TestBed.configureTestingModule({
 			providers: [
@@ -123,6 +134,14 @@ describe('AttributeEditDialogComponent', () => {
 				{ provide: MatDialogRef, useValue: dialogRef },
 				{ provide: CurrentTransactionService, useValue: tx },
 				{ provide: UiService, useValue: ui },
+				{
+					provide: ArtifactChangeNotificationService,
+					useValue: { forArtifact: () => NEVER },
+				},
+				{
+					provide: ArtifactLoaderService,
+					useValue: { getArtifact: () => NEVER },
+				},
 			],
 		});
 		TestBed.overrideComponent(AttributeEditDialogComponent, {
@@ -170,7 +189,9 @@ describe('AttributeEditDialogComponent', () => {
 	beforeEach(() => {
 		beforeClosed$ = new Subject<void>();
 		dialogRef.close.mockReset();
+		dialogRef.close.mockImplementation(() => beforeClosed$.next());
 		dialogRef.beforeClosed.mockReturnValue(beforeClosed$);
+		dialogRef.disableClose = false;
 		tx.modifyArtifactAndMutate.mockReset();
 		tx.modifyArtifactAndMutate.mockReturnValue(of({}));
 		ui.ErrorText = '';
@@ -355,11 +376,13 @@ describe('AttributeEditDialogComponent', () => {
 	});
 
 	describe('closing', () => {
-		it('flushes every instance editor and closes on Done', () => {
+		it('flushes every instance editor exactly once and closes on Done', () => {
 			create(MULTIPLICITY_ID.ANY, [inst('10', 'a'), inst('20', 'b')]);
 			button('Done')?.click();
 			const list = editors();
 			expect(list.length).toBe(2);
+			// Done closes; the beforeClosed hook is the one flush. A second flush would send a
+			// duplicate save with the same (soon stale) gamma.
 			for (const editor of list) {
 				expect(editor.saveNow).toHaveBeenCalledTimes(1);
 			}

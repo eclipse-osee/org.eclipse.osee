@@ -15,6 +15,7 @@ import {
 	ChangeDetectionStrategy,
 	Component,
 	computed,
+	DestroyRef,
 	effect,
 	ElementRef,
 	inject,
@@ -33,7 +34,7 @@ import {
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
-import { MatDialog } from '@angular/material/dialog';
+import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatSort, MatSortHeader, Sort } from '@angular/material/sort';
 import { MatTooltip } from '@angular/material/tooltip';
 import {
@@ -170,6 +171,9 @@ export class ArtifactTableComponent {
 	private changeNotification = inject(ArtifactChangeNotificationService);
 	private helpRegistry = inject(HelpTopicRegistryService);
 	private dialog = inject(MatDialog);
+	private editDialogRef:
+		| MatDialogRef<AttributeEditDialogComponent>
+		| undefined;
 
 	/** Register this table's help topic so the help button can open it. */
 	protected readonly helpTopicId = 'artifact-table';
@@ -286,6 +290,10 @@ export class ArtifactTableComponent {
 			this.sortValue(artifact, columnKey);
 		this.dataSource.filterPredicate = (artifact, filter) =>
 			this.matchesFilter(artifact, filter);
+		// The edit dialog lives on the root overlay, so it would outlive this table. Close it with
+		// the table (e.g. the tab closes because its branch was committed, deleted or purged) so
+		// it cannot keep writing to a branch that no longer exists.
+		inject(DestroyRef).onDestroy(() => this.editDialogRef?.close());
 
 		// Keep the data source wired to the loaded rows and the sort directive.
 		effect(() => {
@@ -670,7 +678,7 @@ export class ArtifactTableComponent {
 			return;
 		}
 		const artifactId = artifact.id;
-		this.dialog.open(AttributeEditDialogComponent, {
+		this.editDialogRef = this.dialog.open(AttributeEditDialogComponent, {
 			data: {
 				artifactId,
 				artifactName: artifact.name,
@@ -679,7 +687,9 @@ export class ArtifactTableComponent {
 				template,
 				// Live row: SSE refetches and local saves both write `data()`.
 				row: computed(() => this.rowById().get(artifactId)),
-				branchId: this.effectiveBranchId(),
+				// Live, not a snapshot: a rebaseline repoints the tab while the dialog is open.
+				branchId: this.effectiveBranchId,
+				viewId: this.effectiveViewId,
 			},
 			autoFocus: 'dialog',
 			width: '640px',

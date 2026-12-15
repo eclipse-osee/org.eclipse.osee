@@ -41,10 +41,21 @@ import {
 	isUnlimitedMultiplicity,
 } from '@osee/attributes/constants';
 import { attribute } from '@osee/attributes/types';
-import { PendingAttributeValuesService } from '@osee/shared/conflict-resolution';
-import { UiService } from '@osee/shared/services';
+import { ArtifactLoaderService } from '@osee/artifact-with-relations/services';
+import {
+	ConflictResolutionBannerComponent,
+	ConflictResolutionService,
+	EditorDirtyService,
+	PendingAttributeValuesService,
+	resolutionOperations,
+} from '@osee/shared/conflict-resolution';
+import {
+	ArtifactChangeNotificationService,
+	UiService,
+} from '@osee/shared/services';
 import { CurrentTransactionService } from '@osee/transactions/services';
-import { take } from 'rxjs';
+import { toObservable } from '@angular/core/rxjs-interop';
+import { filter, map, switchMap, take, tap } from 'rxjs';
 // Relative (not the @osee/shared/components barrel): this file lives in that barrel's tree.
 import { AttributeDeleteButtonComponent } from '../../attributes-editor/attribute-delete-button/attribute-delete-button.component';
 import { AttributeFieldGroupComponent } from '../../attributes-editor/attribute-field-group/attribute-field-group.component';
@@ -65,8 +76,13 @@ export type attributeEditDialogData = {
 	template: attribute<string, ATTRIBUTETYPEID>;
 	/** Live row; instances are derived from it so the dialog tracks adds, deletes and SSE. */
 	row: Signal<artifactWithRelations | undefined>;
-	/** Branch to persist against (the table's bound branch). */
-	branchId: string;
+	/**
+	 * Branch to persist against: the table's live bound branch, so a tab repointed while the
+	 * dialog is open (rebaseline) moves the dialog's writes with it.
+	 */
+	branchId: Signal<string>;
+	/** The table's live view, used to fetch server state when resolving a conflict. */
+	viewId: Signal<string>;
 };
 
 /** Longest time add/delete stay disabled waiting for the row to refresh. */
@@ -94,6 +110,7 @@ const BUSY_FALLBACK_MS = 3000;
 		AttributeFieldGroupComponent,
 		AttributeDeleteButtonComponent,
 		PersistedArtifactAttributeEditorComponent,
+		ConflictResolutionBannerComponent,
 	],
 	providers: [PendingAttributeValuesService],
 	template: `
@@ -112,6 +129,15 @@ const BUSY_FALLBACK_MS = 3000;
 			</div>
 		</h1>
 		<mat-dialog-content class="tw-pt-4">
+			@if (conflict.conflicted()) {
+				<div class="tw-pb-4">
+					<osee-conflict-resolution-banner
+						message="Another user changed this attribute while you were editing. Resolve the differences or discard your changes to continue."
+						[resolving]="conflict.resolving()"
+						(resolve)="conflict.resolve()"
+						(discard)="conflict.discard()" />
+				</div>
+			}
 			@if (instances().length === 0) {
 				<div class="tw-p-4 tw-text-sm tw-opacity-50">No values.</div>
 			} @else if (grouped()) {
@@ -126,9 +152,10 @@ const BUSY_FALLBACK_MS = 3000;
 								[showLabel]="false"
 								[artifactId]="data.artifactId"
 								[artifactApplicability]="applicability()"
-								[branchId]="data.branchId" />
+								[branchId]="data.branchId()"
+								[conflicted]="conflict.conflicted()" />
 							<osee-attribute-delete-button
-								[deletable]="isDeletable(attr) && !busy()"
+								[deletable]="isDeletable(attr) && !blocked()"
 								[disabledReason]="deleteReason(attr)"
 								(delete)="deleteInstance(attr)" />
 						</div>
@@ -142,9 +169,10 @@ const BUSY_FALLBACK_MS = 3000;
 							[attr]="attr"
 							[artifactId]="data.artifactId"
 							[artifactApplicability]="applicability()"
-							[branchId]="data.branchId" />
+							[branchId]="data.branchId()"
+							[conflicted]="conflict.conflicted()" />
 						<osee-attribute-delete-button
-							[deletable]="isDeletable(attr) && !busy()"
+							[deletable]="isDeletable(attr) && !blocked()"
 							[disabledReason]="deleteReason(attr)"
 							(delete)="deleteInstance(attr)" />
 					</div>
@@ -152,11 +180,11 @@ const BUSY_FALLBACK_MS = 3000;
 			}
 			@if (canAdd()) {
 				<div class="tw-pt-2">
-					<span [matTooltip]="busy() ? 'Saving...' : ''">
+					<span [matTooltip]="blockedReason()">
 						<button
 							mat-stroked-button
 							class="tw-text-foreground-text"
-							[disabled]="busy()"
+							[disabled]="blocked()"
 							(click)="addInstance()">
 							<mat-icon>add</mat-icon>
 							Add Value
@@ -169,12 +197,20 @@ const BUSY_FALLBACK_MS = 3000;
 			mat-dialog-actions
 			align="end"
 			class="tw-gap-2">
-			<button
-				mat-stroked-button
-				class="tw-text-foreground-text"
-				(click)="done()">
-				Done
-			</button>
+			<span
+				[matTooltip]="
+					conflict.conflicted()
+						? 'Resolve or discard the conflict first.'
+						: ''
+				">
+				<button
+					mat-stroked-button
+					class="tw-text-foreground-text"
+					[disabled]="conflict.conflicted()"
+					(click)="done()">
+					Done
+				</button>
+			</span>
 		</div>
 	`,
 })
@@ -184,18 +220,25 @@ export class AttributeEditDialogComponent {
 		inject<MatDialogRef<AttributeEditDialogComponent>>(MatDialogRef);
 	private currentTx = inject(CurrentTransactionService);
 	private uiService = inject(UiService);
+	private dirtyService = inject(EditorDirtyService);
+	private pendingValues = inject(PendingAttributeValuesService);
+	private artifactLoader = inject(ArtifactLoaderService);
+	private changeNotification = inject(ArtifactChangeNotificationService);
 	private editors = viewChildren(PersistedArtifactAttributeEditorComponent);
 
-	/** Instances of this type on the live row, in id order, with type metadata filled in. */
-	protected instances = computed(() => {
-		const row = this.data.row();
-		if (!row) {
-			return [];
-		}
-		return sortInstancesById(
-			row.attributes.filter((a) => a.typeId === this.data.typeId)
-		).map((attr) => enrichAttributeInstance(attr, this.data.template));
-	});
+	/**
+	 * The row as it was when another user's change landed on an unsaved edit. While set, the
+	 * editors keep showing the user's input over this base instead of the refreshed row, so the
+	 * conflict can be resolved against what the user started from. Cleared on resolve/discard.
+	 */
+	private conflictBaseRow = signal<artifactWithRelations | undefined>(
+		undefined
+	);
+
+	/** Instances of this type on the shown row, in id order, with type metadata filled in. */
+	protected instances = computed(() =>
+		this.instancesOf(this.conflictBaseRow() ?? this.data.row())
+	);
 
 	protected artifactName = computed(
 		() => this.data.row()?.name ?? this.data.artifactName
@@ -222,6 +265,94 @@ export class AttributeEditDialogComponent {
 	private busyFromCount = 0;
 	private busyTimer: ReturnType<typeof setTimeout> | undefined;
 
+	/**
+	 * Another user's change to this attribute type on this artifact (remote: another tab, browser
+	 * or user; this tab's own saves arrive as `isLocal` and are ignored by the controller).
+	 * Before the controller sees an event, the shown row is frozen when the user has unsaved
+	 * edits, ahead of the table's own refetch (which waits for its 100ms batch window).
+	 */
+	private remoteChanges = toObservable(this.data.branchId).pipe(
+		switchMap((branchId) =>
+			this.changeNotification.forArtifact(branchId, this.data.artifactId)
+		),
+		filter(
+			(inv) =>
+				inv.changedAttributeTypeIds.length === 0 ||
+				inv.changedAttributeTypeIds.includes(this.data.typeId)
+		),
+		tap((inv) => {
+			if (
+				!inv.isLocal &&
+				this.conflictBaseRow() === undefined &&
+				this.hasUnsavedEdits()
+			) {
+				this.conflictBaseRow.set(this.data.row());
+			}
+		})
+	);
+
+	/**
+	 * Shared conflict handling (same flow as the artifact editor): flags a conflict when a remote
+	 * change lands on an unsaved edit, blocks saves while flagged, and resolves through the
+	 * shared resolution dialog.
+	 */
+	protected conflict = inject(ConflictResolutionService).controller(
+		{
+			changes: this.remoteChanges,
+			hasUnsavedChanges: () => this.hasUnsavedEdits(),
+			entityName: () => this.artifactName(),
+			entityId: () => this.data.artifactId,
+			baseAttrs: () => this.instances(),
+			fetchServerAttrs: () =>
+				this.artifactLoader
+					.getArtifact(
+						this.data.branchId(),
+						this.data.artifactId,
+						this.data.viewId()
+					)
+					.pipe(map((row) => this.instancesOf(row))),
+			pendingValues: () => this.pendingValues.getAll(),
+			commit: (ops) =>
+				this.currentTx
+					.modifyArtifactAndMutate(
+						`Resolving ${this.data.template.name ?? 'attribute'} conflict`,
+						this.data.artifactId,
+						this.applicability(),
+						this.toAttrConfig(ops),
+						this.data.branchId()
+					)
+					.pipe(
+						map((result) => ({
+							staleGammas: result.failedGammas ?? [],
+						}))
+					),
+			// The table refetches the row on the resolution's own local change event; release the
+			// frozen base so the editors follow the live row again.
+			refresh: () => this.conflictBaseRow.set(undefined),
+			clearLocalState: () => {
+				for (const attr of this.instances()) {
+					this.dirtyService.markClean(this.editorKey(attr));
+				}
+				this.pendingValues.clear();
+				this.conflictBaseRow.set(undefined);
+			},
+			onError: (message) => (this.uiService.ErrorText = message),
+		},
+		inject(DestroyRef)
+	);
+
+	/** Add, delete and Done wait while saving or while a conflict is unresolved. */
+	protected blocked = computed(
+		() => this.busy() || this.conflict.conflicted()
+	);
+	protected blockedReason = computed(() =>
+		this.conflict.conflicted()
+			? 'Resolve or discard the conflict first.'
+			: this.busy()
+				? 'Saving...'
+				: ''
+	);
+
 	constructor() {
 		// The text input / markdown editor commit on a ~500ms debounced blur. Closing the
 		// dialog would destroy the editors before that fires, losing the edit. Flush any pending
@@ -229,6 +360,11 @@ export class AttributeEditDialogComponent {
 		this.dialogRef.beforeClosed().subscribe(() => this.flush());
 
 		inject(DestroyRef).onDestroy(() => clearTimeout(this.busyTimer));
+		// While a conflict is unresolved the editors hold the user's input but cannot save, so a
+		// backdrop click or Escape would silently drop it. Keep the dialog open until resolved.
+		effect(() => {
+			this.dialogRef.disableClose = this.conflict.conflicted();
+		});
 		effect(() => {
 			const count = this.instances().length;
 			untracked(() => {
@@ -244,8 +380,8 @@ export class AttributeEditDialogComponent {
 	}
 
 	protected deleteReason(attr: attribute<string, ATTRIBUTETYPEID>): string {
-		if (this.busy()) {
-			return 'Saving...';
+		if (this.blocked()) {
+			return this.blockedReason();
 		}
 		return attr.name?.toLowerCase() === 'name'
 			? 'The Name attribute cannot be deleted.'
@@ -269,7 +405,7 @@ export class AttributeEditDialogComponent {
 			delete?: attribute<string, ATTRIBUTETYPEID>[];
 		}
 	) {
-		if (this.busy()) {
+		if (this.blocked()) {
 			return;
 		}
 		this.busy.set(true);
@@ -281,7 +417,7 @@ export class AttributeEditDialogComponent {
 				this.data.artifactId,
 				this.applicability(),
 				attrConfig,
-				this.data.branchId
+				this.data.branchId()
 			)
 			.pipe(take(1))
 			.subscribe({
@@ -304,8 +440,41 @@ export class AttributeEditDialogComponent {
 		}
 	}
 
+	/** Close; the `beforeClosed` hook flushes pending edits once for every close path. */
 	protected done() {
-		this.flush();
 		this.dialogRef.close();
+	}
+
+	/** Instances of this dialog's type on a row, in id order, with type metadata filled in. */
+	private instancesOf(
+		row: artifactWithRelations | undefined
+	): attribute<string, ATTRIBUTETYPEID>[] {
+		if (!row) {
+			return [];
+		}
+		return sortInstancesById(
+			row.attributes.filter((a) => a.typeId === this.data.typeId)
+		).map((attr) => enrichAttributeInstance(attr, this.data.template));
+	}
+
+	/** Same key the persisted editor uses for dirty tracking. */
+	private editorKey(attr: attribute<string, ATTRIBUTETYPEID>): string {
+		return `${this.data.artifactId}-${attr.id}`;
+	}
+
+	private hasUnsavedEdits(): boolean {
+		return this.instances().some((attr) =>
+			this.dirtyService.isDirty(this.editorKey(attr))
+		);
+	}
+
+	private toAttrConfig(ops: resolutionOperations): {
+		set?: attribute<string, ATTRIBUTETYPEID>[];
+		add?: attribute<string, ATTRIBUTETYPEID>[];
+	} {
+		return {
+			...(ops.set.length > 0 ? { set: ops.set } : {}),
+			...(ops.add.length > 0 ? { add: ops.add } : {}),
+		};
 	}
 }

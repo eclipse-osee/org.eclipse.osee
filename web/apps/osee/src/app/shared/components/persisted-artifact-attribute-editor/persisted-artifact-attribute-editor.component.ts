@@ -14,14 +14,12 @@ import {
 	ChangeDetectionStrategy,
 	Component,
 	computed,
-	DestroyRef,
 	effect,
 	inject,
 	input,
 	OnDestroy,
 	signal,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatOption } from '@angular/material/core';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
@@ -200,7 +198,6 @@ export class PersistedArtifactAttributeEditorComponent implements OnDestroy {
 	private dirtyService = inject(EditorDirtyService);
 	private pendingValuesService = inject(PendingAttributeValuesService);
 	private sseEventService = inject(SseEventService);
-	private destroyRef = inject(DestroyRef);
 	private artifactLinkService = inject(ArtifactLinkService);
 	private dropListRegistry = inject(MarkdownDropListRegistryService);
 
@@ -621,9 +618,12 @@ export class PersistedArtifactAttributeEditorComponent implements OnDestroy {
 		if (this.conflicted()) {
 			return;
 		}
+		// Only flush a markdown edit that is still tracked as dirty: discarding a conflict
+		// cleans the field but cannot reach `pendingMarkdown`, which would otherwise be re-saved.
 		if (
 			this.pendingMarkdown !== null &&
-			this.pendingMarkdown !== this.previousValue()
+			this.pendingMarkdown !== this.previousValue() &&
+			this.dirtyService.isDirty(this.editorKey())
 		) {
 			this.saveAttribute(this.pendingMarkdown);
 			this.pendingMarkdown = null;
@@ -652,6 +652,11 @@ export class PersistedArtifactAttributeEditorComponent implements OnDestroy {
 
 		this.saving.set(true);
 		this.saveError.set(false);
+		// Not tied to this editor's lifetime: a host that closes right after a flush (e.g. the
+		// Artifact Table's edit dialog flushing on close) must not abort the write. An aborted
+		// request may still commit on the server, but this tab would never see the response, so
+		// the local change event is never emitted, and the server's echo is dropped as this tab's
+		// own (origin id), leaving every view on this tab stale. The request completes on its own.
 		this.currentTxService
 			.modifyArtifactAndMutate(
 				`Modifying ${current.name ?? 'attribute'}`,
@@ -660,7 +665,7 @@ export class PersistedArtifactAttributeEditorComponent implements OnDestroy {
 				attrs,
 				this.branchId()
 			)
-			.pipe(takeUntilDestroyed(this.destroyRef), take(1))
+			.pipe(take(1))
 			.subscribe({
 				next: () => {
 					this.previousValue.set(newValue);

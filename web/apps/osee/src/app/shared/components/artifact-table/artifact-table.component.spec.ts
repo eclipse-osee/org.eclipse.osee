@@ -11,13 +11,30 @@
  *     Boeing - initial API and implementation
  **********************************************************************/
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Component, input } from '@angular/core';
+import { ApplicationRef, Component, input, signal } from '@angular/core';
+import { MatButton } from '@angular/material/button';
+import {
+	MatDialog,
+	MatDialogActions,
+	MatDialogContent,
+	MatDialogRef,
+	MatDialogState,
+	MatDialogTitle,
+} from '@angular/material/dialog';
+import { MatIcon } from '@angular/material/icon';
+import { MatTooltip } from '@angular/material/tooltip';
+import { FormsModule } from '@angular/forms';
+import { MatOption } from '@angular/material/core';
+import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatSelect } from '@angular/material/select';
+import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { ArtifactLoaderService } from '@osee/artifact-with-relations/services';
 import { artifactWithRelationsMock } from '@osee/artifact-with-relations/testing';
 import { artifactWithRelations } from '@osee/artifact-with-relations/types';
 import {
 	ATTRIBUTETYPEID,
 	ATTRIBUTETYPEIDENUM,
+	MULTIPLICITY_ID,
 } from '@osee/attributes/constants';
 import { attribute } from '@osee/attributes/types';
 import {
@@ -26,8 +43,17 @@ import {
 	BranchInfoService,
 	UiService,
 } from '@osee/shared/services';
-import { BehaviorSubject, Observable, of, Subject } from 'rxjs';
+import { SseEventService } from '@osee/shared/services/network';
+import { TransactionService } from '@osee/transactions/services';
+import { transactionResultMock } from '@osee/transactions/testing';
+import { transaction } from '@osee/transactions/types';
+import { BehaviorSubject, NEVER, Observable, of, Subject } from 'rxjs';
+import { AttributeDeleteButtonComponent } from '../attributes-editor/attribute-delete-button/attribute-delete-button.component';
+import { AttributeFieldGroupComponent } from '../attributes-editor/attribute-field-group/attribute-field-group.component';
+import { FocusLostInputComponent } from '../focus-lost-input/focus-lost-input.component';
 import { HelpButtonComponent } from '../help-drawer/help-button.component';
+import { PersistedArtifactAttributeEditorComponent } from '../persisted-artifact-attribute-editor/persisted-artifact-attribute-editor.component';
+import { AttributeEditDialogComponent } from './attribute-edit-dialog/attribute-edit-dialog.component';
 import { artifactTableColumn } from './artifact-table-column';
 import { ArtifactTableComponent } from './artifact-table.component';
 
@@ -167,7 +193,11 @@ describe('ArtifactTableComponent', () => {
 				},
 				{
 					provide: ArtifactChangeNotificationService,
-					useValue: { forBranch: () => changes$, resync$ },
+					useValue: {
+						forBranch: () => changes$,
+						forArtifact: () => NEVER,
+						resync$,
+					},
 				},
 				{
 					provide: UiService,
@@ -588,6 +618,148 @@ describe('ArtifactTableComponent', () => {
 			expect(fixture.nativeElement.textContent).not.toContain(
 				'No artifacts match the filter'
 			);
+		});
+	});
+
+	/**
+	 * Drives the real table, edit dialog, persisted editor and CurrentTransactionService, and
+	 * asserts the `branch` of each transaction body that reaches TransactionService. The app's
+	 * current branch (UiService) is '99'; the table is bound to a different branch.
+	 */
+	describe('edit dialog transaction branch', () => {
+		const TABLE_BRANCH = '6521630163518547671';
+		const REPOINTED_BRANCH = '21';
+		let sent: transaction[];
+
+		const dialogRef = () =>
+			TestBed.inject(MatDialog).openDialogs[0] as MatDialogRef<
+				AttributeEditDialogComponent,
+				unknown
+			>;
+		const dialog = () =>
+			dialogRef().componentInstance as unknown as {
+				addInstance: () => void;
+				deleteInstance: (a: attribute<string, ATTRIBUTETYPEID>) => void;
+				instances: () => attribute<string, ATTRIBUTETYPEID>[];
+				editors: () => PersistedArtifactAttributeEditorComponent[];
+			};
+		const tick = () => {
+			settle();
+			TestBed.inject(ApplicationRef).tick();
+		};
+		/** Add, edit/save (editor saveNow) and delete from the open dialog; returns tx branches. */
+		const addSaveDelete = () => {
+			sent = [];
+			dialog().addInstance();
+			vi.advanceTimersByTime(3000); // busy fallback: the stub row does not change
+			const editor = dialog().editors()[0];
+			editor.onLiveInput('edited');
+			editor.saveNow();
+			dialog().deleteInstance(dialog().instances()[0]);
+			return sent.map((tx) => [tx.txComment, tx.branch]);
+		};
+
+		beforeEach(() => {
+			vi.useFakeTimers();
+			sent = [];
+			TestBed.configureTestingModule({
+				providers: [
+					{
+						provide: TransactionService,
+						useValue: {
+							performMutation: (tx: transaction) => {
+								sent.push(tx);
+								return of(transactionResultMock);
+							},
+						},
+					},
+					{
+						provide: SseEventService,
+						useValue: { serverReady: signal(true) },
+					},
+				],
+			});
+			// When specs share a bundle, the @osee/shared/components barrel cycle can leave an
+			// undefined entry in a compiled imports list (NG0919). Re-supply the dialog's and
+			// editor's imports at test time. The editor drops the markdown editor (which reaches
+			// that cycle through @osee/shared/dialogs); Description is a String attribute, so the
+			// markdown branch never renders here.
+			TestBed.overrideComponent(AttributeEditDialogComponent, {
+				set: {
+					imports: [
+						MatDialogTitle,
+						MatDialogContent,
+						MatDialogActions,
+						MatButton,
+						MatIcon,
+						MatTooltip,
+						AttributeFieldGroupComponent,
+						AttributeDeleteButtonComponent,
+						PersistedArtifactAttributeEditorComponent,
+					],
+				},
+			});
+			TestBed.overrideComponent(
+				PersistedArtifactAttributeEditorComponent,
+				{
+					set: {
+						imports: [
+							FormsModule,
+							FocusLostInputComponent,
+							MatSlideToggle,
+							MatFormField,
+							MatLabel,
+							MatSelect,
+							MatOption,
+						],
+					},
+				}
+			);
+			getArtifactTypeAttributes.mockImplementation(() =>
+				of([
+					{
+						...attr(DESCRIPTION_TYPE, 'Description', ''),
+						multiplicity: {
+							id: MULTIPLICITY_ID.ANY as `${number}`,
+							name: 'Any',
+						},
+					},
+				])
+			);
+			create([makeRow('1', 'One')], true);
+			fixture.componentRef.setInput('branchId', TABLE_BRANCH);
+			settle();
+			component.onCellClick(
+				new MouseEvent('click', { ctrlKey: true }),
+				rowsById.get('1') as artifactWithRelations,
+				columnFor(DESCRIPTION_TYPE)
+			);
+			tick();
+		});
+
+		it('targets the table branch, not the app branch, for add, edit/save and delete', () => {
+			expect(addSaveDelete()).toEqual([
+				['Adding Description', TABLE_BRANCH],
+				['Modifying Description', TABLE_BRANCH],
+				['Deleting Description', TABLE_BRANCH],
+			]);
+		});
+
+		it('follows the tab when it is repointed while the dialog is open', () => {
+			fixture.componentRef.setInput('branchId', REPOINTED_BRANCH);
+			tick();
+			expect(addSaveDelete()).toEqual([
+				['Adding Description', REPOINTED_BRANCH],
+				['Modifying Description', REPOINTED_BRANCH],
+				['Deleting Description', REPOINTED_BRANCH],
+			]);
+		});
+
+		it('closes the dialog when the table is destroyed', () => {
+			const ref = dialogRef();
+			expect(ref.getState()).toBe(MatDialogState.OPEN);
+			fixture.destroy();
+			expect(ref.getState()).not.toBe(MatDialogState.OPEN);
 		});
 	});
 });
