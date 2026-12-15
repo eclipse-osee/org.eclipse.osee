@@ -56,3 +56,5 @@ enforcement. Update it when that feature lands.
   the restricted user before the grant must fail. That spec currently proves UI gating only.
 - **Integration** - `BranchEndpointTest` / transaction endpoint tests for allowed, denied, Common,
   system-user, and db-init cases.
+
+- **Multi-Server** - the access cache is per server. A peer receives the change as a server-to-server BRANCH_CHANGED event; ServerToServerEventListener calls efreshBranchAccess(branch) for ccess_changed and created events before rebroadcasting to its own SSE clients. A failed refresh is logged and leaves that peer stale until the next event. ACL changes made from the IDE emit no event and are not synced across servers.
