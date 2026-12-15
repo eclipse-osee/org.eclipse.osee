@@ -68,7 +68,9 @@ import org.eclipse.swt.graphics.Color;
 import org.eclipse.swt.graphics.Font;
 import org.eclipse.swt.graphics.Point;
 import org.eclipse.swt.layout.GridData;
+import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Listener;
@@ -279,6 +281,7 @@ public class XViewer extends TreeViewer {
             filterText.setBackground(Display.getDefault().getSystemColor(SWT.COLOR_WHITE));
             filterText.addListener(SWT.MouseUp, getCustomizationMouseListener());
          }
+         syncSearchBarBackground();
       }
 
       this.addDoubleClickListener(new IDoubleClickListener() {
@@ -294,6 +297,28 @@ public class XViewer extends TreeViewer {
       columnFilterDataUI.createWidgets();
 
       customizeMgr.loadCustomization();
+   }
+
+   /**
+    * The Eclipse theme sets an explicit background on Labels and Buttons, which overrides the bar's white, so it is
+    * re-applied here (like the status text) on create and on each status refresh. Text fields keep their own. Controls
+    * with light text are skipped: that is the dark theme, where a white background would hide the text.
+    */
+   private void syncSearchBarBackground() {
+      if (searchComp == null || searchComp.isDisposed()) {
+         return;
+      }
+      Color bg = searchComp.getBackground();
+      for (Control child : searchComp.getChildren()) {
+         if ((child instanceof Label || child instanceof Button) && !child.isDisposed() && !isLight(
+            child.getForeground())) {
+            child.setBackground(bg);
+         }
+      }
+   }
+
+   private static boolean isLight(Color color) {
+      return color != null && (color.getRed() * 299 + color.getGreen() * 587 + color.getBlue() * 114) / 1000 > 128;
    }
 
    public void handleDoubleClick(TreeColumn col, TreeItem item) {
@@ -702,6 +727,7 @@ public class XViewer extends TreeViewer {
       filterText.getParent().getParent().layout();
       filterText.setToolTipText(str);
       filterText.setBackground(Display.getCurrent().getSystemColor(SWT.COLOR_WHITE));
+      syncSearchBarBackground();
       filterText.setWordWrap(false);
       filterText.setFont(getBoldFont());
 
