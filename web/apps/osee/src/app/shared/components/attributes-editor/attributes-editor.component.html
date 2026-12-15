@@ -290,9 +290,10 @@
 					[editable]="editable()"
 					[branchId]="branchId()"
 					[artifactId]="artifactId()"
-					[hasUnsavedChanges]="hasUnsavedNativeChanges()"
-					[pendingName]="pendingNativeName()"
-					[pendingExtension]="pendingNativeExtension()"
+					[hasUnsavedChanges]="pendingNative().hasChanges"
+					[pendingName]="pendingNative().name"
+					[pendingExtension]="pendingNative().extension"
+					[pendingContent]="pendingNative().content"
 					(updatedAttributes)="handleNativeContentChanges($event)">
 				</osee-native-content-editor>
 			}

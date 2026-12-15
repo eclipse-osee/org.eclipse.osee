@@ -12,6 +12,12 @@
  **********************************************************************/
 import { Browser, Page } from '@ngx-playwright/test';
 import { APIRequestContext } from '@playwright/test';
+import { readFileSync } from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { ATTRIBUTETYPEIDENUM } from '@osee/attributes/constants';
+import { ARTIFACTTYPEIDENUM } from '@osee/shared/types/constants';
+import { API_BASE, AUTH_HEADER } from '../../../shared/test-config';
 import { test, expect } from '../../../shared/two-user-fixtures';
 import {
 	DEMO_USERS,
@@ -118,6 +124,73 @@ async function deleteFirstAttributeInstance(page: Page) {
 		),
 		deleteBtn.click(),
 	]);
+}
+
+const fixtureFile = (name: string) =>
+	path.resolve(
+		path.dirname(fileURLToPath(import.meta.url)),
+		'../fixtures',
+		name
+	);
+
+/** A unique branch with an Image artifact that already stores a 1x1 PNG. */
+async function setupBranchWithImage(
+	request: APIRequestContext,
+	label: string
+): Promise<{ branchId: string; branchName: string; artifact: string }> {
+	const suffix = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+	const branchName = `AE SSE ${label} ${suffix}`;
+	// Named like the fixtures, so replacing the file keeps the artifact's name.
+	const artifact = 'NativeFileTest';
+	const branchId = await createBranchViaApi(request, branchName);
+	const response = await request.post(`${API_BASE}/orcs/txs`, {
+		data: {
+			branch: branchId,
+			txComment: 'Playwright: Image artifact with a file',
+			createArtifacts: [
+				{
+					typeId: ARTIFACTTYPEIDENUM.IMAGE,
+					name: artifact,
+					attributes: [
+						{
+							typeId: ATTRIBUTETYPEIDENUM.NATIVE_CONTENT,
+							value: readFileSync(
+								fixtureFile('NativeFileTest.png')
+							).toString('base64'),
+						},
+						{ typeId: ATTRIBUTETYPEIDENUM.EXTENSION, value: 'png' },
+					],
+				},
+			],
+		},
+		headers: { 'Content-Type': 'application/json', ...AUTH_HEADER },
+	});
+	expect(response.status()).toBe(200);
+	return { branchId, branchName, artifact };
+}
+
+/** Natural pixel width of the file preview once it has decoded. */
+async function previewWidth(page: Page, fileName: string) {
+	const preview = page
+		.getByRole('group', { name: 'Native Content' })
+		.getByRole('img', { name: `${fileName} preview` });
+	await expect(preview).toBeVisible({ timeout: 15000 });
+	return preview.evaluate((el: HTMLImageElement) => el.naturalWidth);
+}
+
+/** Replaces the file through the editor's Update dialog. */
+async function replaceFile(page: Page, file: string) {
+	const update = page
+		.getByRole('group', { name: 'Native Content' })
+		.getByRole('button', { name: 'Update' });
+	await expect(update).toBeEnabled();
+	await update.click();
+	const dialog = page.locator('mat-dialog-container');
+	await dialog.locator('input[type="file"]').setInputFiles(fixtureFile(file));
+	const submit = dialog.getByRole('button', { name: 'Update' });
+	await expect(submit).toBeEnabled();
+	await submit.click();
+	await expect(dialog).toBeHidden();
 }
 
 test.describe('Artifact editor real-time (SSE, two users)', () => {
@@ -460,6 +533,115 @@ test.describe('Artifact editor real-time (SSE, two users)', () => {
 						'Select an artifact from the hierarchy to begin'
 					)
 				).toBeVisible({ timeout: 15000 });
+			});
+		} finally {
+			// joe/jason contexts are closed (video retained-on-failure) by the userPage fixture.
+			await purgeBranchViaApi(request, branchId);
+		}
+	});
+
+	test('a file save made stale by another user keeps the other user file and recovers', async ({
+		request,
+		userPage,
+	}) => {
+		// Jason's upload is held in flight while Joe replaces the same file, so
+		// Jason's save carries a stale gamma. The server rejects it with
+		// failedGammas (no error, no reload), which must not leave Jason stuck on
+		// "Saving..." or overwrite Joe's file.
+		test.setTimeout(90000);
+		const { branchId, branchName, artifact } = await setupBranchWithImage(
+			request,
+			'StaleFile'
+		);
+		const fileName = `${artifact}.png`;
+		const joe = await userPage(DEMO_USERS.joe);
+		const jason = await userPage(DEMO_USERS.jason);
+		try {
+			await openArtifact(joe, branchName, artifact);
+			await openArtifact(jason, branchName, artifact);
+			expect(await previewWidth(joe, fileName)).toBe(1);
+			expect(await previewWidth(jason, fileName)).toBe(1);
+			// Jason must receive Joe's commit over SSE while his save is in flight.
+			await Promise.all([
+				waitForPageReadyForSse(joe),
+				waitForPageReadyForSse(jason),
+			]);
+
+			let releaseJasonSave!: () => void;
+			const jasonSaveHeld = new Promise<void>((resolve) => {
+				releaseJasonSave = resolve;
+			});
+			await jason.route('**/orcs/txs*', async (route) => {
+				if (route.request().method() === 'POST') {
+					await jasonSaveHeld;
+				}
+				await route.continue();
+			});
+			const jasonGroup = jason.getByRole('group', {
+				name: 'Native Content',
+			});
+
+			await test.step('Jason uploads 3x3; his save is held', async () => {
+				await replaceFile(jason, '3x3/NativeFileTest.png');
+				await expect(jasonGroup.getByText('Saving…')).toBeVisible();
+			});
+
+			await test.step('Joe saves 2x2 first; Jason, mid-save, sees a conflict', async () => {
+				const joeSaved = joe.waitForResponse(
+					(res) =>
+						res.url().includes('orcs/txs') &&
+						res.request().method() === 'POST'
+				);
+				await replaceFile(joe, '2x2/NativeFileTest.png');
+				expect((await joeSaved).ok()).toBe(true);
+				// Jason's in-flight file is an unsaved edit, so the remote change
+				// flags a conflict instead of reloading over it.
+				await expect(
+					jason.locator('osee-conflict-resolution-banner')
+				).toBeVisible({ timeout: 20000 });
+			});
+
+			await test.step("Jason's stale save is rejected and he sees Joe's file", async () => {
+				const jasonSaved = jason.waitForResponse(
+					(res) =>
+						res.url().includes('orcs/txs') &&
+						res.request().method() === 'POST'
+				);
+				releaseJasonSave();
+				const result = await (await jasonSaved).json();
+				expect(result.failedGammas?.length ?? 0).toBeGreaterThan(0);
+
+				await expect(
+					jason.getByText(
+						'The file was changed by someone else, so yours was not saved.',
+						{ exact: false }
+					)
+				).toBeVisible({ timeout: 15000 });
+				await expect(jasonGroup.getByText('Saving…')).toBeHidden({
+					timeout: 15000,
+				});
+				await expect
+					.poll(() => previewWidth(jason, fileName), {
+						timeout: 15000,
+					})
+					.toBe(2);
+				// Joe's file stands; Jason's 3x3 was never stored.
+				expect(await previewWidth(joe, fileName)).toBe(2);
+			});
+
+			await test.step('discarding the conflict lets Jason update again', async () => {
+				const update = jasonGroup.getByRole('button', {
+					name: 'Update',
+				});
+				await expect(update).toBeDisabled();
+				await jason
+					.getByRole('button', { name: 'Discard local changes' })
+					.click();
+				await expect(
+					jason.locator('osee-conflict-resolution-banner')
+				).toBeHidden({ timeout: 20000 });
+				await expect(update).toBeEnabled();
+				expect(await previewWidth(jason, fileName)).toBe(2);
 			});
 		} finally {
 			// joe/jason contexts are closed (video retained-on-failure) by the userPage fixture.

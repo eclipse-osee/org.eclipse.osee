@@ -1,0 +1,171 @@
+<!--
+/*********************************************************************
+ * Copyright (c) 2026 Boeing
+ *
+ * This program and the accompanying materials are made
+ * available under the terms of the Eclipse Public License 2.0
+ * which is available at https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Contributors:
+ *     Boeing - initial API and implementation
+ **********************************************************************/
+-->
+<!-- Fixed-height column: the image area fills what the header leaves. -->
+<div class="tw-flex tw-h-[95vh] tw-flex-col">
+	<h1 mat-dialog-title>
+		<div class="tw-flex tw-flex-row tw-items-center tw-gap-2">
+			<mat-icon class="tw-shrink-0">image</mat-icon>
+			<span
+				class="tw-truncate"
+				[matTooltip]="data.fileName"
+				matTooltipShowDelay="300">
+				{{ data.fileName }}
+			</span>
+			<span
+				class="tw-shrink-0 tw-text-sm tw-font-normal tw-text-osee-neutral-60">
+				@if (naturalSize(); as size) {
+					{{ size.width }} × {{ size.height }} ·
+				}
+				{{ data.blob.size | bytes: 1 }}
+			</span>
+			<span class="tw-flex-1"></span>
+			<button
+				mat-icon-button
+				type="button"
+				matTooltip="Close (Esc)"
+				aria-label="Close"
+				mat-dialog-close>
+				<mat-icon>close</mat-icon>
+			</button>
+		</div>
+	</h1>
+	<!--
+		Absolute inner box gives the viewport a definite size to fit against.
+		Focusable so arrow keys / Page keys scroll it when zoomed in.
+		Scrollbars are hidden but scrolling is kept: dragging pans the image, and
+		a draggable scrollbar inside it would move the opposite way.
+	-->
+	<div class="tw-relative tw-min-h-0 tw-flex-1">
+		<div
+			#viewport
+			tabindex="0"
+			role="region"
+			aria-label="Image viewport. Scroll to zoom, drag or use arrow keys to pan, double-click to toggle actual size."
+			class="tw-absolute tw-inset-0 tw-flex tw-overflow-auto tw-p-4 tw-outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:tw-hidden"
+			[class.tw-cursor-grab]="canPan() && !isPanning()"
+			[class.tw-cursor-grabbing]="isPanning()"
+			[class.tw-cursor-zoom-in]="canExpandToActual()"
+			(wheel)="onWheel($event)"
+			(dblclick)="onDoubleClick($event)"
+			(pointerdown)="onPointerDown($event)"
+			(pointermove)="onPointerMove($event)"
+			(pointerup)="onPointerUp()"
+			(pointercancel)="onPointerUp()">
+			@if (objectUrl(); as url) {
+				<!-- m-auto centers when smaller without clipping when larger. -->
+				<img
+					#image
+					draggable="false"
+					class="tw-m-auto tw-block tw-max-w-none tw-shrink-0 tw-select-none"
+					[class.tw-invisible]="!renderedSize()"
+					[style.width.px]="renderedSize()?.width"
+					[style.height.px]="renderedSize()?.height"
+					[src]="url"
+					[alt]="data.fileName"
+					(load)="onImageLoad($event)" />
+			}
+		</div>
+		<!--
+			Floating zoom controls over the image's bottom-right corner. A sibling of
+			the viewport, so pointer and wheel input here never pans or zooms.
+			Slider tokens use OSEE theme colors, plus a slimmer track and handle.
+		-->
+		<div
+			role="toolbar"
+			aria-label="Zoom"
+			class="tw-absolute tw-bottom-4 tw-right-4 tw-flex tw-items-center tw-gap-0.5 tw-rounded-full tw-bg-background-card tw-py-1 tw-pl-2 tw-pr-1 tw-shadow-lg [--mat-slider-active-track-color:var(--osee-primary-default)] [--mat-slider-active-track-height:4px] [--mat-slider-focus-handle-color:var(--osee-primary-default)] [--mat-slider-focus-state-layer-color:transparent] [--mat-slider-handle-color:var(--osee-primary-default)] [--mat-slider-handle-elevation:none] [--mat-slider-handle-height:14px] [--mat-slider-handle-width:14px] [--mat-slider-hover-handle-color:var(--osee-primary-default)] [--mat-slider-hover-state-layer-color:transparent] [--mat-slider-inactive-track-color:var(--osee-foreground-slider-off)] [--mat-slider-inactive-track-height:4px] [--mat-slider-ripple-color:transparent]">
+			<button
+				mat-button
+				type="button"
+				class="tw-min-w-20 tw-tabular-nums"
+				matTooltip="Zoom Level"
+				[attr.aria-label]="'Zoom Level ' + zoomPercent()"
+				[matMenuTriggerFor]="zoomMenu">
+				{{ zoomPercent() }}
+				<mat-icon iconPositionEnd>expand_more</mat-icon>
+			</button>
+			<div
+				[matTooltip]="
+					canZoomOut() ? 'Zoom Out (-)' : 'Minimum zoom reached.'
+				">
+				<button
+					mat-icon-button
+					type="button"
+					aria-label="Zoom Out"
+					[disabled]="!canZoomOut()"
+					(click)="zoomOut()">
+					<mat-icon>zoom_out</mat-icon>
+				</button>
+			</div>
+			<!--
+				step 0 = continuous: Material tracks the pointer directly while
+				dragging. With any step it eases the handle to each snapped value
+				(80ms transition), which lags behind the cursor.
+			-->
+			<mat-slider
+				class="tw-w-36"
+				[min]="0"
+				[max]="sliderMax"
+				[step]="0"
+				[displayWith]="formatSliderValue">
+				<input
+					#zoomThumb
+					matSliderThumb
+					aria-label="Zoom"
+					[value]="sliderPosition()"
+					(input)="onSliderInput(zoomThumb.valueAsNumber)" />
+			</mat-slider>
+			<div
+				[matTooltip]="
+					canZoomIn() ? 'Zoom In (+)' : 'Maximum zoom reached.'
+				">
+				<button
+					mat-icon-button
+					type="button"
+					aria-label="Zoom In"
+					[disabled]="!canZoomIn()"
+					(click)="zoomIn()">
+					<mat-icon>zoom_in</mat-icon>
+				</button>
+			</div>
+			<button
+				mat-icon-button
+				type="button"
+				matTooltip="Fit To Screen (0)"
+				aria-label="Fit To Screen"
+				[attr.aria-pressed]="isFit()"
+				[class]="isFit() ? 'tw-text-primary' : ''"
+				(click)="fitToScreen()">
+				<mat-icon>fit_screen</mat-icon>
+			</button>
+		</div>
+	</div>
+	<mat-menu #zoomMenu="matMenu">
+		<button
+			mat-menu-item
+			type="button"
+			(click)="fitToScreen()">
+			Fit To Screen
+		</button>
+		@for (level of menuZoomLevels; track level) {
+			<button
+				mat-menu-item
+				type="button"
+				(click)="setZoom(level)">
+				{{ level * 100 }}%{{ level === 1 ? ' (Actual Size)' : '' }}
+			</button>
+		}
+	</mat-menu>
+</div>

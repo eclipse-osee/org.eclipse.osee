@@ -42,14 +42,20 @@ const COLLAPSE_LIMIT = 5;
 	],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	template: `
-		<!-- Shared presentational shell (header + bordered box); the persisted
-		     editors and delete controls are projected into it. -->
-		<osee-attribute-field-group
-			[name]="name()"
-			[count]="attrs().length">
-			@for (attr of visibleAttrs(); track attr.id) {
-				<div class="tw-flex tw-items-center tw-gap-1">
-					<div class="tw-min-w-0 tw-flex-1">
+		<!--
+			In delete mode the box leaves a delete-button column outside it, like a
+			single field's row, so every delete button on the page shares one
+			column. The hidden placeholder sizes that column from the real button.
+			Each row pins its button into the column: 13px = the box's p-2 (8px)
+			+ border (1px) + the row gap-1 (4px).
+		-->
+		<div class="tw-flex tw-items-start tw-gap-1">
+			<osee-attribute-field-group
+				class="tw-min-w-0 tw-flex-1"
+				[name]="name()"
+				[count]="attrs().length">
+				@for (attr of visibleAttrs(); track attr.id) {
+					<div class="tw-relative tw-min-w-0">
 						<osee-persisted-artifact-attribute-editor
 							[attr]="attr"
 							[artifactId]="artifactId()"
@@ -59,29 +65,36 @@ const COLLAPSE_LIMIT = 5;
 							[disabled]="disabled()"
 							[conflicted]="conflicted()"
 							[showLabel]="false" />
+						@if (deleteMode()) {
+							<osee-attribute-delete-button
+								class="tw-absolute tw-left-full tw-top-1/2 tw-ml-[13px] -tw-translate-y-1/2"
+								[deletable]="isDeletable(attr)"
+								disabledReason="Minimum required count reached."
+								(delete)="deleteAttribute.emit(attr)" />
+						}
 					</div>
-					@if (deleteMode()) {
-						<osee-attribute-delete-button
-							[deletable]="isDeletable(attr)"
-							disabledReason="Minimum required count reached."
-							(delete)="deleteAttribute.emit(attr)" />
-					}
-				</div>
+				}
+				@if (attrs().length > collapseLimit) {
+					<button
+						class="tw-mt-2 tw-cursor-pointer tw-border-none tw-bg-transparent tw-p-0 tw-text-xs tw-text-primary"
+						(click)="toggleExpanded()">
+						@if (expanded()) {
+							Show less
+						} @else {
+							Show
+							{{ attrs().length - collapseLimit }}
+							more...
+						}
+					</button>
+				}
+			</osee-attribute-field-group>
+			@if (deleteMode()) {
+				<osee-attribute-delete-button
+					class="tw-invisible"
+					aria-hidden="true"
+					[deletable]="false" />
 			}
-			@if (attrs().length > collapseLimit) {
-				<button
-					class="tw-mt-2 tw-cursor-pointer tw-border-none tw-bg-transparent tw-p-0 tw-text-xs tw-text-primary"
-					(click)="toggleExpanded()">
-					@if (expanded()) {
-						Show less
-					} @else {
-						Show
-						{{ attrs().length - collapseLimit }}
-						more...
-					}
-				</button>
-			}
-		</osee-attribute-field-group>
+		</div>
 	`,
 })
 export class AttributeGroupComponent {

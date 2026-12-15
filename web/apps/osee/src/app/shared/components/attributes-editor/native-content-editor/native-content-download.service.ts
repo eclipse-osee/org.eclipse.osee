@@ -11,11 +11,23 @@
  *     Boeing - initial API and implementation
  **********************************************************************/
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, httpResource } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { apiURL } from '@osee/environments';
 import { ATTRIBUTETYPEIDENUM } from '@osee/attributes/constants';
+
+/** REST URL of an artifact's native content stream. */
+export function nativeContentUrl(branchId: string, artifactId: string): string {
+	return `${apiURL}/orcs/branch/${branchId}/artifact/${artifactId}/attribute/type/${ATTRIBUTETYPEIDENUM.NATIVE_CONTENT}`;
+}
+
+/** Identifies the content to load. `revision` only forces a refetch. */
+export type NativeContentRequest = {
+	branchId: string;
+	artifactId: string;
+	revision?: string;
+};
 
 @Injectable({ providedIn: 'root' })
 export class NativeContentDownloadService {
@@ -25,8 +37,25 @@ export class NativeContentDownloadService {
 	 * Fetches the native content blob for a given artifact on a branch.
 	 */
 	fetchNativeContent(branchId: string, artifactId: string): Observable<Blob> {
-		const url = `${apiURL}/orcs/branch/${branchId}/artifact/${artifactId}/attribute/type/${ATTRIBUTETYPEIDENUM.NATIVE_CONTENT}`;
-		return this.http.get(url, { responseType: 'blob' });
+		return this.http.get(nativeContentUrl(branchId, artifactId), {
+			responseType: 'blob',
+		});
+	}
+
+	/**
+	 * Native content as a blob resource. It refetches whenever `request`
+	 * recomputes, so read a revision signal inside it to force a refresh.
+	 * Return `undefined` to stay idle. Call from an injection context.
+	 */
+	createNativeContentResource(
+		request: () => NativeContentRequest | undefined
+	) {
+		return httpResource.blob(() => {
+			const req = request();
+			return req
+				? { url: nativeContentUrl(req.branchId, req.artifactId) }
+				: undefined;
+		});
 	}
 
 	/**

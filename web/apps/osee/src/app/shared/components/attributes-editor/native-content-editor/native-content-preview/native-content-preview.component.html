@@ -1,0 +1,69 @@
+<!--
+/*********************************************************************
+ * Copyright (c) 2026 Boeing
+ *
+ * This program and the accompanying materials are made
+ * available under the terms of the Eclipse Public License 2.0
+ * which is available at https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Contributors:
+ *     Boeing - initial API and implementation
+ **********************************************************************/
+-->
+@switch (kind()) {
+	@case ('image') {
+		@if (isLoading()) {
+			<div
+				role="status"
+				aria-label="Loading preview"
+				class="tw-h-40 tw-animate-pulse tw-rounded tw-bg-background-hover"></div>
+		} @else if (hasLoadError() || imageFailed()) {
+			<div
+				role="alert"
+				class="tw-flex tw-items-center tw-gap-2 tw-text-sm tw-opacity-50">
+				<mat-icon>broken_image</mat-icon>
+				Preview unavailable.
+				@if (hasLoadError()) {
+					<button
+						mat-icon-button
+						type="button"
+						matTooltip="Retry Preview"
+						aria-label="Retry Preview"
+						(click)="retry()">
+						<mat-icon>refresh</mat-icon>
+					</button>
+				}
+			</div>
+		} @else if (isEmpty()) {
+			<div class="tw-text-sm tw-opacity-50">No content to preview.</div>
+		} @else if (objectUrl(); as url) {
+			<div class="tw-flex tw-flex-col tw-gap-1">
+				<div
+					class="tw-flex tw-justify-center tw-rounded tw-bg-background-hover tw-p-2">
+					<button
+						type="button"
+						class="tw-block tw-cursor-zoom-in tw-border-0 tw-bg-transparent tw-p-0"
+						matTooltip="Open Image Viewer"
+						aria-label="Open Image Viewer"
+						aria-haspopup="dialog"
+						(click)="openViewer()">
+						<img
+							class="tw-max-h-80 tw-max-w-full tw-object-contain"
+							[src]="url"
+							[alt]="fileName() + ' preview'"
+							(load)="onImageLoad($event)"
+							(error)="imageFailed.set(true)" />
+					</button>
+				</div>
+				<span class="tw-text-xs tw-text-osee-neutral-60">
+					@if (imageSize(); as size) {
+						{{ size.width }} × {{ size.height }} ·
+					}
+					{{ byteSize() | bytes: 1 }}
+				</span>
+			</div>
+		}
+	}
+}
