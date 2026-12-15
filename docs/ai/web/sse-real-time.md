@@ -319,7 +319,7 @@ lists/selectors refresh reactively even for a branch the consumer is not already
 | Same user, different browsers/machines | each browser's leader gets the SSE broadcast; acting browser's acting tab already refreshed; its echo is ignored, other browsers GET latest |
 | Different users (web) | all leaders get the broadcast; only the acting tab ignores (its `originId`); everyone else GETs |
 | Web + DTC | web change -> `ActiveMqSseBridge` -> `RemotePersistEvent1`/`RemoteBranchEvent1` on ActiveMQ -> DTC cache update; DTC change -> bridge -> local SSE broadcast; web GETs (never originated it) |
-| Multi-server (web cluster) | origin server broadcasts locally + publishes a lightweight `ServerToServerEvent` (artifact **or** branch, tagged per-JVM `serverId`) on the S2S bus; each peer rebroadcasts unconditionally to its local SSE sinks (which self-filter), preserving `originId`; origin drops its own echo by `serverId`; peers never re-publish (no loop) |
+| Multi-server (web cluster) | origin server broadcasts locally + publishes a lightweight `ServerToServerEvent` (artifact **or** branch, tagged per-JVM `serverId`) on the S2S bus; each peer (after refreshing its access cache for `access_changed`/`created` branch events) rebroadcasts unconditionally to its local SSE sinks (which self-filter), preserving `originId`; origin drops its own echo by `serverId`; peers never re-publish (no loop) |
 | Leadership handoff | affects only who holds SSE / relays; refresh logic and `originId` dedup are leadership-independent |
 
 ## Client implementation: shared dedup primitive
@@ -818,7 +818,7 @@ ActiveMqSseBridge.handleEvent() receives EventAdmin event
 
 Multi-Server:
     ServerToServerEventPublisher.handleEvent() -> lightweight JSON to S2S ActiveMQ topic
-    ServerToServerEventListener receives on other server -> broadcasts SSE locally (unconditional)
+    ServerToServerEventListener receives on other server -> refreshes local access cache (access_changed/created) -> broadcasts SSE locally (unconditional)
 ```
 
 ### Branch events (cross-client)
