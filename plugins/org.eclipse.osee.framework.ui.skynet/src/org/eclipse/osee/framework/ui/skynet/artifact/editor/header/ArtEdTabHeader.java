@@ -21,6 +21,7 @@ import org.eclipse.osee.framework.skynet.core.artifact.BranchManager;
 import org.eclipse.osee.framework.ui.skynet.ArtifactImageManager;
 import org.eclipse.osee.framework.ui.skynet.artifact.editor.ArtifactEditor;
 import org.eclipse.osee.framework.ui.skynet.internal.ServiceUtil;
+import org.eclipse.osee.framework.ui.skynet.preferences.EditorsPreferencePage;
 import org.eclipse.osee.framework.ui.skynet.widgets.xx.XXCopyIdHyperlinkWidget;
 import org.eclipse.osee.framework.ui.swt.Displays;
 import org.eclipse.osee.framework.ui.swt.FontManager;
@@ -137,8 +138,10 @@ public class ArtEdTabHeader {
       sectionLbl.setBackground(body.getDisplay().getSystemColor(SWT.COLOR_WHITE));
 
       // Separator below label
-      Label separator = new Label(contentArea, SWT.SEPARATOR | SWT.HORIZONTAL);
-      separator.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+      if (EditorsPreferencePage.isShowArtifactEditorLines()) {
+         Label separator = new Label(contentArea, SWT.SEPARATOR | SWT.HORIZONTAL);
+         separator.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+      }
 
       // Middle border
       Composite middleBorder = new Composite(contentArea, SWT.BORDER);

@@ -19,15 +19,14 @@ import org.eclipse.jface.window.Window;
 import org.eclipse.osee.ats.api.AtsApi;
 import org.eclipse.osee.ats.api.IAtsWorkItem;
 import org.eclipse.osee.ats.api.workflow.IAtsTeamWorkflow;
+import org.eclipse.osee.ats.api.workflow.NewActionMemberData;
 import org.eclipse.osee.ats.api.workflow.clone.CloneData;
 import org.eclipse.osee.ats.core.workflow.duplicate.CloneTeamWorkflowOperation;
-import org.eclipse.osee.ats.core.workflow.util.IDuplicateWorkflowListener;
 import org.eclipse.osee.ats.ide.editor.WorkflowEditor;
 import org.eclipse.osee.ats.ide.internal.AtsApiService;
 import org.eclipse.osee.framework.core.data.ArtifactId;
 import org.eclipse.osee.framework.core.util.CoreImage;
 import org.eclipse.osee.framework.ui.plugin.util.AWorkbench;
-import org.eclipse.osee.framework.ui.skynet.results.XResultDataUI;
 import org.eclipse.osee.framework.ui.swt.ImageManager;
 
 /**
@@ -36,14 +35,14 @@ import org.eclipse.osee.framework.ui.swt.ImageManager;
 public class CloneWorkflowAction extends Action {
 
    private final IAtsTeamWorkflow teamWf;
-   private final IDuplicateWorkflowListener duplicateListener;
+   private final NewActionMemberData memberData;
    private CloneDialog dialog;
    private final AtsApi atsApi;
 
-   public CloneWorkflowAction(IAtsTeamWorkflow teamWf, IDuplicateWorkflowListener duplicateListener) {
+   public CloneWorkflowAction(IAtsTeamWorkflow teamWf, NewActionMemberData memberData) {
       super("Clone Workflow");
       this.teamWf = teamWf;
-      this.duplicateListener = duplicateListener;
+      this.memberData = memberData;
       atsApi = AtsApiService.get();
    }
 
@@ -64,12 +63,10 @@ public class CloneWorkflowAction extends Action {
          AWorkbench.popup(data.toString());
       } else if (dialog.open() == Window.OK) {
 
-         CloneTeamWorkflowOperation clone = new CloneTeamWorkflowOperation(teamWf, duplicateListener, data, atsApi);
+         CloneTeamWorkflowOperation clone = new CloneTeamWorkflowOperation(teamWf, memberData, data, atsApi);
 
          data = clone.run();
-         if (data.getResults().isErrors()) {
-            XResultDataUI.report(data.getResults(), "Clone Workflow");
-         } else {
+         if (!data.getResults().isErrors()) {
             ArtifactId newTeamWf = data.getNewTeamWf();
             IAtsWorkItem workItem = atsApi.getWorkItemService().getWorkItem(newTeamWf.getIdString());
             WorkflowEditor.edit(workItem);

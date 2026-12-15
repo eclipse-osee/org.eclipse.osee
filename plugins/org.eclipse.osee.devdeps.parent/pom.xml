@@ -11,6 +11,8 @@
 
 	<modules>
 		  <module>../../features/org.eclipse.osee.devdeps.feature</module>
+		  <module>../../plugins/org.eclipse.osee.agent.bridge</module>
+		  <module>../../features/org.eclipse.osee.agent.bridge.feature</module>
 		  <module>../../plugins/org.eclipse.osee.devdeps.p2</module>
 	</modules>
 
@@ -64,43 +66,22 @@
 			<plugin>
 				<groupId>org.eclipse.tycho</groupId>
 				<artifactId>tycho-maven-plugin</artifactId>
-				<version>2.7.5</version>
+				<version>4.0.10</version>
 				<extensions>true</extensions>
 			</plugin>
 			<plugin>
 				<groupId>org.eclipse.tycho</groupId>
 				<artifactId>tycho-packaging-plugin</artifactId>
-				<version>2.7.5</version>
+				<version>4.0.10</version>
 				<configuration>
 					<format>'v'yyyyMMddHHmm'-dev'</format>
-					<archiveSite>true</archiveSite>
-					<environments>
-						<environment>
-							<os>macosx</os>
-							<ws>cocoa</ws>
-							<arch>aarch64</arch>
-						</environment>
-
-						<environment>
-							<os>win32</os>
-							<ws>win32</ws>
-							<arch>x86_64</arch>
-						</environment>
-
-						<environment>
-							<os>linux</os>
-							<ws>gtk</ws>
-							<arch>x86_64</arch>
-						</environment>
-					</environments>
 				</configuration>
 			</plugin>
 			<plugin>
 				<groupId>org.eclipse.tycho</groupId>
 				<artifactId>target-platform-configuration</artifactId>
-				<version>2.7.5</version>
+				<version>4.0.10</version>
 				<configuration>
-					<resolver>p2</resolver>
 					<environments>
 						<environment>
 							<os>macosx</os>
@@ -127,7 +108,7 @@
 			<plugin>
 				<groupId>org.eclipse.tycho</groupId>
 				<artifactId>tycho-p2-plugin</artifactId>
-				<version>2.7.5</version>
+				<version>4.0.10</version>
 				<executions>
 					<execution>
 						<id>default-p2-metadata-default</id>
@@ -150,7 +131,7 @@
 				<plugin>
 					<groupId>org.eclipse.tycho</groupId>
 					<artifactId>tycho-compiler-plugin</artifactId>
-					<version>2.7.5</version>
+					<version>4.0.10</version>
 					<configuration>
 						<source>21</source>
 						<target>21</target>
@@ -161,7 +142,7 @@
 				<plugin>
 					<groupId>org.eclipse.tycho</groupId>
 					<artifactId>tycho-p2-plugin</artifactId>
-					<version>2.7.5</version>
+					<version>4.0.10</version>
 				</plugin>
 				<plugin>
 					<groupId>org.apache.maven.plugins</groupId>

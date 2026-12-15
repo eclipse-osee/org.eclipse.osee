@@ -20,7 +20,7 @@
 			<plugin>
 				<groupId>org.eclipse.tycho</groupId>
 				<artifactId>tycho-p2-repository-plugin</artifactId>
-				<version>2.7.5</version>
+				<version>4.0.10</version>
 				<configuration>
 					<includeAllDependencies>false</includeAllDependencies>
 				</configuration>

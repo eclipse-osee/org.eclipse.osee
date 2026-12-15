@@ -22,6 +22,8 @@ import java.util.List;
 import java.util.logging.Level;
 import org.eclipse.osee.ats.api.AtsApi;
 import org.eclipse.osee.ats.api.IAtsWorkItem;
+import org.eclipse.osee.ats.api.agile.IAgileFeatureGroup;
+import org.eclipse.osee.ats.api.agile.IAgileSprint;
 import org.eclipse.osee.ats.api.data.AtsArtifactTypes;
 import org.eclipse.osee.ats.api.data.AtsAttributeTypes;
 import org.eclipse.osee.ats.api.data.AtsRelationTypes;
@@ -32,17 +34,22 @@ import org.eclipse.osee.ats.api.user.AtsCoreUsers;
 import org.eclipse.osee.ats.api.user.AtsUser;
 import org.eclipse.osee.ats.api.util.IAtsChangeSet;
 import org.eclipse.osee.ats.api.workflow.IAtsAction;
-import org.eclipse.osee.ats.api.workflow.IAtsGoal;
 import org.eclipse.osee.ats.api.workflow.IAtsTask;
 import org.eclipse.osee.ats.api.workflow.IAtsTeamWorkflow;
+import org.eclipse.osee.ats.api.workflow.NewActionMemberData;
+import org.eclipse.osee.ats.api.workflow.clone.DuplicateWorkflowData;
 import org.eclipse.osee.ats.api.workflow.log.IAtsLog;
 import org.eclipse.osee.ats.api.workflow.log.LogType;
+import org.eclipse.osee.ats.api.agile.IAgileTeam;
 import org.eclipse.osee.ats.core.column.ChangeTypeColumn;
-import org.eclipse.osee.ats.core.internal.AtsApiService;
 import org.eclipse.osee.framework.core.data.ArtifactToken;
 import org.eclipse.osee.framework.core.data.AttributeTypeId;
 import org.eclipse.osee.framework.core.data.IAttribute;
+import org.eclipse.osee.framework.core.data.RelationTypeSide;
+import org.eclipse.osee.framework.core.data.RelationTypeToken;
+import org.eclipse.osee.framework.core.data.TransactionToken;
 import org.eclipse.osee.framework.core.enums.CoreAttributeTypes;
+import org.eclipse.osee.framework.core.enums.RelationSide;
 import org.eclipse.osee.framework.jdk.core.result.XResultData;
 import org.eclipse.osee.framework.jdk.core.util.Strings;
 import org.eclipse.osee.framework.logging.OseeLog;
@@ -58,33 +65,26 @@ public class DuplicateWorkflowAsIsOperation extends AbstractDuplicateWorkflowOpe
    private List<AttributeTypeId> excludeTypes;
    private static String ATS_CONFIG_EXCLUDE_DUPLICATE_TYPE_IDS_KEY =
       "DuplicateWorkflowAsIsOperation_ExcludeAttrTypeIds";
-   private final String comment;
-   private final Collection<IDuplicateWorkflowListener> duplicateListeners =
-      new ArrayList<IDuplicateWorkflowListener>();
-   private final boolean newAction;
+   private String comment;
+   private boolean newAction;
    private AtsUser originator;
    private String description;
    private Collection<AtsUser> assigneesOverride;
    private String changeType;
    private String priority;
    private String points;
+   private TransactionToken transaction = TransactionToken.SENTINEL;
+   private DuplicateWorkflowData duplicateWorkflowData;
 
    public DuplicateWorkflowAsIsOperation(Collection<IAtsTeamWorkflow> teamWfs, boolean duplicateTasks, String title, AtsUser asUser, AtsApi atsApi) {
-      this(teamWfs, duplicateTasks, title, asUser, atsApi, "", false, null);
-   }
-
-   public DuplicateWorkflowAsIsOperation(Collection<IAtsTeamWorkflow> teamWfs, boolean duplicateTasks, String title, AtsUser asUser, AtsApi atsApi, String comment, boolean newAction, Collection<IDuplicateWorkflowListener> listeners) {
       super(teamWfs, title, asUser, atsApi);
       this.duplicateTasks = duplicateTasks;
-      this.comment = comment;
-      if (listeners != null) {
-         this.duplicateListeners.addAll(listeners);
-      }
-      this.newAction = newAction;
+      this.comment = "";
+      this.newAction = false;
    }
 
    public DuplicateWorkflowAsIsOperation(List<IAtsTeamWorkflow> asList, boolean duplicateTasks, String existingName, String newName, AtsUser currentUser, AtsApi atsApi) {
-      this(asList, duplicateTasks, newName, currentUser, atsApi, "", false, null);
+      this(asList, duplicateTasks, newName, currentUser, atsApi);
    }
 
    @Override
@@ -124,7 +124,7 @@ public class DuplicateWorkflowAsIsOperation extends AbstractDuplicateWorkflowOpe
 
       }
 
-      changes.execute();
+      transaction = changes.execute();
       return results;
    }
 
@@ -141,6 +141,7 @@ public class DuplicateWorkflowAsIsOperation extends AbstractDuplicateWorkflowOpe
 
       // assignees == add in existing assignees, leads and originator (current user)
       List<AtsUser> assignees = new LinkedList<>();
+      IAtsTeamWorkflow fromTeamWf = null;
       if (assigneesOverride != null) {
          if (!assigneesOverride.isEmpty()) {
             assignees.addAll(assigneesOverride);
@@ -151,23 +152,13 @@ public class DuplicateWorkflowAsIsOperation extends AbstractDuplicateWorkflowOpe
          assignees.addAll(fromWorkItem.getAssignees());
       }
       if (fromWorkItem.isTeamWorkflow()) {
-         IAtsTeamWorkflow fromTeamWf = (IAtsTeamWorkflow) fromWorkItem;
+         fromTeamWf = (IAtsTeamWorkflow) fromWorkItem;
          if (assigneesOverride == null) {
-            assignees.addAll(AtsApiService.get().getTeamDefinitionService().getLeads(
-               ((IAtsTeamWorkflow) fromWorkItem).getTeamDefinition()));
+            assignees.addAll(atsApi.getTeamDefinitionService().getLeads(
+               fromTeamWf.getTeamDefinition()));
             if (!assignees.contains(asUser)) {
                assignees.add(asUser);
             }
-         }
-         // Auto-add actions to configured goals
-         if (newWorkItemArt instanceof IAtsTeamWorkflow) {
-            IAtsGoal goal = null;
-            for (IDuplicateWorkflowListener listener : duplicateListeners) {
-               goal = listener.addToGoal((IAtsTeamWorkflow) newWorkItemArt, changes);
-               listener.handleChanges((IAtsTeamWorkflow) newWorkItemArt, changes);
-            }
-            atsApi.getActionService().addActionToConfiguredGoal(fromTeamWf.getTeamDefinition(),
-               (IAtsTeamWorkflow) newWorkItemArt, fromTeamWf.getActionableItems(), goal, changes);
          }
       }
 
@@ -210,6 +201,13 @@ public class DuplicateWorkflowAsIsOperation extends AbstractDuplicateWorkflowOpe
       }
       IAtsWorkItem newWorkItem = atsApi.getWorkItemService().getWorkItem(newWorkItemArt);
       changes.setAssignees(newWorkItem, assignees);
+
+      if (newWorkItem instanceof IAtsTeamWorkflow && fromTeamWf != null) {
+         IAtsTeamWorkflow newTeamWf = (IAtsTeamWorkflow) newWorkItem;
+         applyDuplicateWorkflowData(newTeamWf, fromTeamWf, changes);
+         atsApi.getActionService().addActionToConfiguredGoal(fromTeamWf.getTeamDefinition(), newTeamWf,
+            fromTeamWf.getActionableItems(), null, changes);
+      }
 
       // If action created, set values off original action
       if (newAction) {
@@ -302,6 +300,83 @@ public class DuplicateWorkflowAsIsOperation extends AbstractDuplicateWorkflowOpe
 
    public void setPoints(String points) {
       this.points = points;
+   }
+
+   public TransactionToken getTransaction() {
+      return transaction;
+   }
+
+   public void setDuplicateWorkflowData(DuplicateWorkflowData duplicateWorkflowData) {
+      this.duplicateWorkflowData = duplicateWorkflowData;
+   }
+
+   public void setComment(String comment) {
+      this.comment = comment;
+   }
+
+   public void setNewAction(boolean newAction) {
+      this.newAction = newAction;
+   }
+
+   private void applyDuplicateWorkflowData(IAtsTeamWorkflow newTeamWf, IAtsTeamWorkflow fromTeamWf,
+      IAtsChangeSet changes) {
+      if (duplicateWorkflowData == null) {
+         return;
+      }
+      if (duplicateWorkflowData.getTargetedVersionId() != null && duplicateWorkflowData.getTargetedVersionId().isValid()) {
+         atsApi.getVersionService().setTargetedVersion(newTeamWf,
+            atsApi.getVersionService().getVersionById(duplicateWorkflowData.getTargetedVersionId()), changes);
+      }
+      if (duplicateWorkflowData.getSprintId() != null && duplicateWorkflowData.getSprintId().isValid()) {
+         IAtsWorkItem sprintWorkItem = atsApi.getWorkItemService().getWorkItem(duplicateWorkflowData.getSprintId());
+         if (sprintWorkItem instanceof IAgileSprint) {
+            atsApi.getAgileService().setSprint(newTeamWf, (IAgileSprint) sprintWorkItem, changes);
+         }
+      }
+      if (duplicateWorkflowData.getFeatures() != null && !duplicateWorkflowData.getFeatures().isEmpty()) {
+         IAgileTeam agileTeam = atsApi.getAgileService().getAgileTeam(fromTeamWf);
+         if (agileTeam != null) {
+            for (IAgileFeatureGroup featureGroup : atsApi.getAgileService().getAgileFeatureGroups(agileTeam)) {
+               for (String feature : duplicateWorkflowData.getFeatures()) {
+                  if (featureGroup.getName().equals(feature)) {
+                     changes.relate(featureGroup, AtsRelationTypes.AgileFeatureToItem_AtsItem, newTeamWf);
+                  }
+               }
+            }
+         }
+      }
+      NewActionMemberData memberData = duplicateWorkflowData.getMemberData();
+      if (memberData == null) {
+         return;
+      }
+      if (memberData.getRelationType() == null) {
+         throw new IllegalArgumentException("Clone relation type is required.");
+      }
+      ArtifactToken collector = atsApi.getQueryService().getArtifact(memberData.getMemberArt());
+      if (collector == null) {
+         throw new IllegalArgumentException("Clone collector could not be loaded.");
+      }
+      RelationTypeToken relationType = atsApi.tokenService().getRelationType(memberData.getRelationType().getId());
+      RelationTypeSide relationSide = RelationTypeSide.create(relationType,
+         memberData.getRelationSide() == null ? RelationSide.SIDE_B : memberData.getRelationSide());
+      if (!atsApi.getRelationResolver().areRelated(collector, relationSide, newTeamWf.getArtifactId())) {
+         changes.relate(collector, relationSide, newTeamWf.getStoreObject());
+         ArtifactToken dropTarget = atsApi.getQueryService().getArtifact(memberData.getDropTargetArt());
+         List<ArtifactToken> related = new ArrayList<>();
+         boolean inserted = false;
+         for (ArtifactToken relatedArtifact : atsApi.getRelationResolver().getRelated(collector, relationSide)) {
+            if (dropTarget != null && relatedArtifact.equals(dropTarget)) {
+               related.add(newTeamWf.getStoreObject());
+               inserted = true;
+            }
+            related.add(relatedArtifact);
+         }
+         if (!inserted) {
+            related.add(newTeamWf.getStoreObject());
+         }
+         changes.setRelationsAndOrder(collector, relationSide, related);
+         changes.add(collector);
+      }
    }
 
 }

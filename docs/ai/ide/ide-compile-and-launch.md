@@ -22,6 +22,8 @@ Verified facts about the local demo launch, so they are not re-derived.
 - **Key VM args** - `-Dorg.osgi.service.http.port=8089`, `-Dosee.db=orgdemo`,
   `-Dosee.authentication.protocol=orgdemo`, broker at `tcp://localhost:61616`,
   web UI origin `http://localhost:4200`.
+- **Agent-driven launches** - with the optional Eclipse agent bridge installed, agents build and
+  launch through it; see `ide-eclipse-agent-bridge.md`.
 - **Build dependency** - launching does NOT compile Java. It runs against whatever
   the Eclipse workspace has already built into each bundle's `bin/`. If the
   workspace is not fully built, the server starts against missing/stale classes.

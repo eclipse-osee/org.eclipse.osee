@@ -203,6 +203,7 @@ The OSEE Eclipse plugins (the `plugins/` tree -- `org.eclipse.osee.ats.ide`, `*.
 
 - **Do not expect to compile, build, or run these changes in an agent session.** A Tycho build resolves a large P2 target platform and is not a quick local `javac`; the IDE itself is a desktop RCP app that cannot be launched or exercised headlessly here. Integration tests that need a populated database/server are likewise out of reach.
 - **Do not offer to "run the build to confirm it compiles" for `plugins/` changes.** That build is run in CI / on a properly configured developer workstation, not from here. Offering it wastes a round trip and sets a false expectation.
+- **Exception: Eclipse agent bridge.** When `tools\eclipse-bridge\eclipse-bridge.ps1 status` succeeds, build and run integration tests through the developer's Eclipse as described in `docs/ai/ide/ide-eclipse-agent-bridge.md`, and report the real results.
 - **Verify by inspection instead.** Keep edits minimal and self-contained; confirm imports resolve, identifiers exist, and the change follows the surrounding patterns. State plainly that compilation/build/run was not performed and that CI or a local Eclipse workspace is where it gets validated.
 - **The web side is different.** Angular code under `web/` has real local lint/build/test tooling -- this limitation is about the Java/Eclipse `plugins/` tree only.
 

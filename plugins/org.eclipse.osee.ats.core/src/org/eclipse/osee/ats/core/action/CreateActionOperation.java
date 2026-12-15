@@ -622,7 +622,8 @@ public class CreateActionOperation {
             (ArtifactReadable) atsApi.getQueryService().getArtifact(mData.getDropTargetArt());
 
          RelationTypeToken relationType = atsApi.tokenService().getRelationType(mData.getRelationType().getId());
-         RelationTypeSide relationTypeSide = RelationTypeSide.create(relationType, SIDE_B);
+         RelationTypeSide relationTypeSide = RelationTypeSide.create(relationType,
+            mData.getRelationSide() == null ? SIDE_B : mData.getRelationSide());
 
          for (IAtsTeamWorkflow teamWf : teamWfs) {
             if (!atsApi.getRelationResolver().areRelated(collectorArt, relationTypeSide, teamWf.getArtifactId())) {

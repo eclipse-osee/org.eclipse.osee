@@ -132,6 +132,8 @@ Broad docs (like web coding standards) can use broad patterns (`"web/**"`).
 
 Do not attempt to compile, build, or run OSEE as part of a change. There is no expectation that an agent produces a green build locally, and the tooling to do so is intentionally not assumed to be present.
 
+**Exception: the Eclipse agent bridge.** If `tools\eclipse-bridge\eclipse-bridge.ps1 status` succeeds, the developer has installed the optional bridge in their running Eclipse. Then build, launch the demo server and run integration tests only through that script, as described in `docs/ai/ide/ide-eclipse-agent-bridge.md`. If `status` fails, the rules below apply unchanged.
+
 - Do not invoke `mvn`, `bazel`, `tycho`, `npm run build`, or any equivalent build/compile step to "verify" a change.
 - Do not start servers, IDE clients, or test harnesses to check your work.
 - Verify changes by reading the code and confirming types, signatures, imports, and call sites against the existing source instead.

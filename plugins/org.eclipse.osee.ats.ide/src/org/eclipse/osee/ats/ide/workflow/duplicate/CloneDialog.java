@@ -223,7 +223,9 @@ public class CloneDialog extends XWidgetsDialog {
       } else if (xWidget instanceof XXAgileSprintSelWidget) {
          XXAgileSprintSelWidget widget = (XXAgileSprintSelWidget) xWidget;
          IAgileSprint sprint = atsApi.getAgileService().getSprint(teamWf);
-         widget.setSelected(sprint);
+         if (sprint != null) {
+            widget.setSelected(sprint);
+         }
          widget.refresh();
          data.setSprint(sprint);
          widget.addXModifiedListener(new XModifiedListener() {

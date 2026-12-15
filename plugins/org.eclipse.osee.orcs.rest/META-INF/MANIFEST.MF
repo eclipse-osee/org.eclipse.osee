@@ -7,10 +7,10 @@ Bundle-Version: 1.0.0.qualifier
 Bundle-Vendor: Eclipse Open System Engineering Environment
 Bundle-RequiredExecutionEnvironment: JavaSE-21
 Service-Component: OSGI-INF/*.xml
-Import-Package: com.fasterxml.jackson.core,
+Import-Package: com.fasterxml.jackson.annotation,
+ com.fasterxml.jackson.core,
  com.fasterxml.jackson.core.type,
  com.fasterxml.jackson.databind,
- com.fasterxml.jackson.annotation,
  com.google.common.base,
  com.google.common.collect,
  com.google.common.net,
@@ -70,6 +70,7 @@ Import-Package: com.fasterxml.jackson.core,
  org.eclipse.osee.framework.core.model.cache,
  org.eclipse.osee.framework.core.model.change,
  org.eclipse.osee.framework.core.model.dto,
+ org.eclipse.osee.framework.core.publishing,
  org.eclipse.osee.framework.core.publishing.markdown,
  org.eclipse.osee.framework.core.server,
  org.eclipse.osee.framework.core.sql,
@@ -106,8 +107,8 @@ Import-Package: com.fasterxml.jackson.core,
  org.eclipse.osee.orcs.search.ds,
  org.eclipse.osee.orcs.transaction,
  org.eclipse.osee.orcs.utility,
- org.osgi.service.event,
  org.osgi.service.component.annotations,
+ org.osgi.service.event,
  org.osgi.service.http
 Require-Bundle: org.apache.poi.ooxml
 Osee-JaxRs-Resource: OSEE-INF/web/script/*;path=/orcs/script/ui,

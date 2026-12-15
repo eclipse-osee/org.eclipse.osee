@@ -14,6 +14,7 @@ package org.eclipse.osee.ats.api.workflow;
 
 import org.eclipse.osee.framework.core.data.ArtifactId;
 import org.eclipse.osee.framework.core.data.RelationTypeToken;
+import org.eclipse.osee.framework.core.enums.RelationSide;
 
 /**
  * @author Donald G. Dunne
@@ -23,6 +24,7 @@ public class NewActionMemberData {
    private ArtifactId memberArt = ArtifactId.SENTINEL;
    private ArtifactId dropTargetArt = ArtifactId.SENTINEL;
    private RelationTypeToken relationType = null;
+   private RelationSide relationSide = RelationSide.SIDE_B;
 
    public NewActionMemberData() {
       // for jax-rs
@@ -50,6 +52,14 @@ public class NewActionMemberData {
 
    public void setRelationType(RelationTypeToken relationTypeSide) {
       this.relationType = relationTypeSide;
+   }
+
+   public RelationSide getRelationSide() {
+      return relationSide;
+   }
+
+   public void setRelationSide(RelationSide relationSide) {
+      this.relationSide = relationSide;
    }
 
 }

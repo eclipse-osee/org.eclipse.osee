@@ -28,20 +28,24 @@ import javax.ws.rs.core.Response.ResponseBuilder;
 import javax.ws.rs.core.StreamingOutput;
 import org.eclipse.osee.framework.core.data.ArtifactId;
 import org.eclipse.osee.framework.core.data.ArtifactReadable;
+import org.eclipse.osee.framework.core.data.ArtifactToken;
 import org.eclipse.osee.framework.core.data.AttributeTypeToken;
 import org.eclipse.osee.framework.core.data.BranchId;
 import org.eclipse.osee.framework.core.data.OseeClient;
 import org.eclipse.osee.framework.core.enums.CoreAttributeTypes;
+import org.eclipse.osee.framework.core.enums.CoreBranches;
 import org.eclipse.osee.framework.core.enums.CoreRelationTypes;
 import org.eclipse.osee.framework.core.enums.CoreUserGroups;
 import org.eclipse.osee.framework.core.enums.DeletionFlag;
 import org.eclipse.osee.framework.core.executor.ExecutorAdmin;
+import org.eclipse.osee.framework.core.publishing.FilenameFactory;
 import org.eclipse.osee.framework.core.util.IOseeEmail;
 import org.eclipse.osee.framework.core.util.OseeEmail.BodyType;
 import org.eclipse.osee.framework.jdk.core.result.XResultData;
 import org.eclipse.osee.framework.jdk.core.type.OseeArgumentException;
 import org.eclipse.osee.framework.jdk.core.util.EmailUtil;
 import org.eclipse.osee.framework.jdk.core.util.Lib;
+import org.eclipse.osee.framework.jdk.core.util.Strings;
 import org.eclipse.osee.framework.logging.OseeLevel;
 import org.eclipse.osee.framework.logging.OseeLog;
 import org.eclipse.osee.orcs.OrcsApi;
@@ -78,10 +82,9 @@ public final class ReportEndpointImpl implements ReportEndpoint {
       return generateReportSync(branch, view, templateArt, reportFormat);
    }
 
-   private Response generateReportSync(BranchId branch, ArtifactId view, ArtifactId templateArt,
-      ReportFormat format) {
+   private Response generateReportSync(BranchId branch, ArtifactId view, ArtifactId templateArt, ReportFormat format) {
       StreamingOutput streamingOutput = createWriter(branch, view, templateArt, format);
-      String fileName = String.format("Generic_Trace_Report_%s.%s", Lib.getDateTimeString(), format.extension());
+      String fileName = getReportFileName(templateArt, format);
 
       ResponseBuilder builder = Response.ok(streamingOutput, format.mediaType());
       builder.header("Content-Disposition", "attachment; filename=" + fileName);
@@ -91,15 +94,14 @@ public final class ReportEndpointImpl implements ReportEndpoint {
    /**
     * Submits a background task that writes the report to disk, then emails the recipient with a download link.
     */
-   private Response generateReportAsync(BranchId branch, ArtifactId view, ArtifactId templateArt,
-      String emailRecipient, ReportFormat format) {
+   private Response generateReportAsync(BranchId branch, ArtifactId view, ArtifactId templateArt, String emailRecipient,
+      ReportFormat format) {
       String jsonResponse;
       try {
          List<String> recipients = parseRecipients(emailRecipient);
          // Sender and reply-to must be one address, so use the first recipient
          String senderAddress = recipients.get(0);
-         String fileName =
-            String.format("Generic_Trace_Report_%s.%s", Lib.getDateTimeString(), format.extension());
+         String fileName = getReportFileName(templateArt, format);
          String dataPath = orcsApi.getSystemProperties().getValue(OseeClient.OSEE_APPLICATION_SERVER_DATA);
          File publishDir = new File(dataPath, "publish");
          if (!publishDir.exists() && !publishDir.mkdirs()) {
@@ -111,8 +113,8 @@ public final class ReportEndpointImpl implements ReportEndpoint {
             throw new OseeArgumentException("Publishing resources are not available");
          }
          String downloadLink = resourcesOperations.getPublishingDownloadUrl() //
-            .map(downloadUrlRoot -> downloadUrlRoot + fileName)
-            .orElseThrow(() -> new OseeArgumentException("Publishing download URL is not configured"));
+            .map(downloadUrlRoot -> downloadUrlRoot + fileName).orElseThrow(
+               () -> new OseeArgumentException("Publishing download URL is not configured"));
 
          executorAdmin.submit("Async " + format.extension().toUpperCase(Locale.US) + " Report Generator", () -> {
             try {
@@ -126,9 +128,8 @@ public final class ReportEndpointImpl implements ReportEndpoint {
                   "Your %s report has been generated successfully.%n%nFile: %s%nBranch: %s%nView: %s%nTemplate: %s%n%nDownload your report here:%n%s",
                   format.extension().toUpperCase(Locale.US), fileName, branch, view, templateArt, downloadLink);
 
-               IOseeEmail emailMessage = orcsApi.getEmailService().create(
-                  recipients, senderAddress, senderAddress, subject, body, BodyType.Text, Collections.emptySet(),
-                  "Report generation complete.");
+               IOseeEmail emailMessage = orcsApi.getEmailService().create(recipients, senderAddress, senderAddress,
+                  subject, body, BodyType.Text, Collections.emptySet(), "Report generation complete.");
                emailMessage.send();
             } catch (Exception ex) {
                // Send a failure notification email so the user knows the report did not complete
@@ -137,9 +138,8 @@ public final class ReportEndpointImpl implements ReportEndpoint {
                   String failBody = String.format(
                      "Your %s report could not be generated.%n%nBranch: %s%nView: %s%nTemplate: %s%n%nError: %s",
                      format.extension().toUpperCase(Locale.US), branch, view, templateArt, ex.getMessage());
-                  IOseeEmail failEmail = orcsApi.getEmailService().create(
-                     recipients, senderAddress, senderAddress, failSubject, failBody, BodyType.Text,
-                     Collections.emptySet(), "Report generation failed.");
+                  IOseeEmail failEmail = orcsApi.getEmailService().create(recipients, senderAddress, senderAddress,
+                     failSubject, failBody, BodyType.Text, Collections.emptySet(), "Report generation failed.");
                   failEmail.send();
                } catch (Exception emailEx) {
                   OseeLog.log(ReportEndpointImpl.class, OseeLevel.SEVERE_POPUP,
@@ -150,20 +150,25 @@ public final class ReportEndpointImpl implements ReportEndpoint {
             }
          });
 
-         jsonResponse = toJson(Map.of(
-            "status", "Report generation started",
-            "fileName", fileName,
-            "branch", branch.toString(),
-            "view", view.toString(),
-            "template", templateArt.toString(),
-            "emailRecipient", String.join(", ", recipients),
-            "downloadLink", downloadLink));
+         jsonResponse = toJson(Map.of("status", "Report generation started", "fileName", fileName, "branch",
+            branch.toString(), "view", view.toString(), "template", templateArt.toString(), "emailRecipient",
+            String.join(", ", recipients), "downloadLink", downloadLink));
       } catch (Exception ex) {
          String errorJson = toJson(Map.of("error", String.valueOf(ex.getMessage())));
          return Response.serverError().entity(errorJson).type(MediaType.APPLICATION_JSON).build();
       }
 
       return Response.ok(jsonResponse, MediaType.APPLICATION_JSON).build();
+   }
+
+   private String getReportFileName(ArtifactId templateArt, ReportFormat format) {
+      ArtifactToken template =
+         orcsApi.getQueryFactory().fromBranch(CoreBranches.COMMON).andId(templateArt).asArtifactTokenOrSentinel();
+      String baseName = template.isValid() ? FilenameFactory.makeNameCleaner(template.getName()) : "";
+      if (Strings.isInvalid(baseName)) {
+         baseName = "Generic_Trace_Report";
+      }
+      return String.format("%s_%s.%s", baseName, Lib.getDateTimeStringUnique(), format.extension());
    }
 
    private static List<String> parseRecipients(String emailRecipient) {
@@ -179,8 +184,7 @@ public final class ReportEndpointImpl implements ReportEndpoint {
       return recipients;
    }
 
-   private StreamingOutput createWriter(BranchId branch, ArtifactId view, ArtifactId templateArt,
-      ReportFormat format) {
+   private StreamingOutput createWriter(BranchId branch, ArtifactId view, ArtifactId templateArt, ReportFormat format) {
       switch (format) {
          case XLSX:
             return new PublishTemplateReportXlsx(orcsApi, branch, view, templateArt);
@@ -291,16 +295,15 @@ public final class ReportEndpointImpl implements ReportEndpoint {
 
          try {
             tx.setSoleAttributeFromString(child, attributeType, hierarchyNumber);
-            results.logf("Set %s = %s on artifact %s", attributeType.getName(), hierarchyNumber,
-               child.getIdString());
+            results.logf("Set %s = %s on artifact %s", attributeType.getName(), hierarchyNumber, child.getIdString());
             count++;
          } catch (OseeArgumentException ex) {
             results.warningf("Skipping artifact %s: attribute type %s not valid for artifact type - %s",
                child.getIdString(), attributeType.getName(), ex.getMessage());
          }
 
-         count += applyHierarchyNumbersRecursive(child, hierarchyNumber, attributeType, padding, maxNumber, tx,
-            results, depth + 1);
+         count += applyHierarchyNumbersRecursive(child, hierarchyNumber, attributeType, padding, maxNumber, tx, results,
+            depth + 1);
       }
       return count;
    }

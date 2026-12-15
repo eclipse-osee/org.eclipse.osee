@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +44,7 @@ import org.eclipse.osee.framework.ui.skynet.artifact.editor.ArtifactEditor;
 import org.eclipse.osee.framework.ui.skynet.artifact.editor.util.AttributeTypeUtil;
 import org.eclipse.osee.framework.ui.skynet.internal.Activator;
 import org.eclipse.osee.framework.ui.skynet.internal.ServiceUtil;
+import org.eclipse.osee.framework.ui.skynet.preferences.EditorsPreferencePage;
 import org.eclipse.osee.framework.ui.skynet.results.XResultDataUI;
 import org.eclipse.osee.framework.ui.skynet.widgets.XWidget;
 import org.eclipse.osee.framework.ui.skynet.widgets.util.AttributeXWidgetProviderIde;
@@ -78,6 +80,7 @@ public class AttributeFormPart extends AbstractFormPart implements XWidgetSwtRen
    private final List<XWidget> allXWidgets = new ArrayList<>();
    private final XModifiedListener widgetModifiedListener;
    private final List<String[]> widgetDebugRows = new ArrayList<>();
+   private boolean showLines;
 
    public AttributeFormPart(ArtifactEditor editor) {
       this.editor = editor;
@@ -109,16 +112,32 @@ public class AttributeFormPart extends AbstractFormPart implements XWidgetSwtRen
 
       try {
          Artifact artifact = editor.getEditorInput().getArtifact();
-         List<AttributeTypeToken> types = AttributeTypeUtil.getTypesWithData(artifact);
-         addWidgetForAttributeType(types);
+         addWidgetForAttributeType(getFormTypes(artifact));
       } catch (OseeCoreException ex) {
          OseeLog.log(Activator.class, OseeLevel.SEVERE_POPUP, "Unable to access attribute types", ex);
       }
+
+      XWidgetUtility.setDarkModeSyncBackgroundsAsync(bodyComp);
+   }
+
+   /**
+    * Name first, then the rest sorted case-insensitively by the displayed (unqualified) name so namespace prefixes like
+    * "ats." don't affect the order.
+    */
+   private static List<AttributeTypeToken> getFormTypes(Artifact artifact) {
+      List<AttributeTypeToken> types = new ArrayList<>(AttributeTypeUtil.getTypesWithData(artifact));
+      boolean hasName = types.remove(CoreAttributeTypes.Name);
+      types.sort(Comparator.comparing(AttributeTypeToken::getUnqualifiedName, String.CASE_INSENSITIVE_ORDER));
+      if (hasName) {
+         types.add(0, CoreAttributeTypes.Name);
+      }
+      return types;
    }
 
    public void addWidgetForAttributeType(Collection<AttributeTypeToken> attributeTypes) {
       Artifact artifact = editor.getEditorInput().getArtifact();
       boolean isEditable = !artifact.isReadOnly();
+      showLines = EditorsPreferencePage.isShowArtifactEditorLines();
 
       widgetDebugRows.clear();
       for (AttributeTypeToken attributeType : attributeTypes) {
@@ -132,10 +151,6 @@ public class AttributeFormPart extends AbstractFormPart implements XWidgetSwtRen
          } catch (Exception ex) {
             OseeLog.log(Activator.class, Level.SEVERE, "Error creating widget for: " + attributeType.getName(), ex);
             createErrorWidget(bodyComp, attributeType);
-         }
-         if (CoreAttributeTypes.Name.equals(attributeType)) {
-            getManagedForm().getToolkit().createSeparator(bodyComp, SWT.HORIZONTAL).setLayoutData(
-               new GridData(SWT.FILL, SWT.CENTER, true, false));
          }
       }
       decorator.refresh();
@@ -179,8 +194,14 @@ public class AttributeFormPart extends AbstractFormPart implements XWidgetSwtRen
          }
          otherOpts = others.toString();
       }
-      widgetDebugRows.add(
-         new String[] {attributeType.getUnqualifiedName(), baseType, multStr, widgetId, valOption, editMode, otherOpts});
+      widgetDebugRows.add(new String[] {
+         attributeType.getUnqualifiedName(),
+         baseType,
+         multStr,
+         widgetId,
+         valOption,
+         editMode,
+         otherOpts});
    }
 
    private void reportWidgetDebug(ArtifactTypeToken artType) {
@@ -237,9 +258,7 @@ public class AttributeFormPart extends AbstractFormPart implements XWidgetSwtRen
 
       // Re-create from artifact
       Artifact artifact = editor.getEditorInput().getArtifact();
-      java.util.List<AttributeTypeToken> types =
-         org.eclipse.osee.framework.ui.skynet.artifact.editor.util.AttributeTypeUtil.getTypesWithData(artifact);
-      addWidgetForAttributeType(types);
+      addWidgetForAttributeType(getFormTypes(artifact));
       bodyComp.layout(true, true);
       getManagedForm().reflow(true);
    }
@@ -378,8 +397,10 @@ public class AttributeFormPart extends AbstractFormPart implements XWidgetSwtRen
       }
 
       // Separator line below
-      Label separator = new Label(parent, SWT.SEPARATOR | SWT.HORIZONTAL);
-      separator.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+      if (showLines) {
+         Label separator = new Label(parent, SWT.SEPARATOR | SWT.HORIZONTAL);
+         separator.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+      }
 
       return rowComp;
    }
