@@ -734,7 +734,7 @@ type presenceUser = {
 | `SseBranchChangeHandler` | `orcs.rest/internal/ws/` | OSGi EventHandler on `BranchChangeTopic` -> the single SSE+S2S+desktop fan-out for branch changes |
 | `ActiveMqSseBridge` | `orcs.rest/internal/ws/` | Desktop<->Web bridge via ActiveMQ; also builds `associatedUsers` for relayed desktop persist events via the token service |
 | `ServerToServerEventPublisher` | `orcs.rest/internal/ws/` | Multi-server: publishes lightweight S2S events to ActiveMQ |
-| `ServerToServerEventListener` | `orcs.rest/internal/ws/` | Multi-server: receives S2S events, relays to local SSE unconditionally (no presence gate) |
+| `ServerToServerEventListener` | `orcs.rest/internal/ws/` | Multi-server: receives S2S events, refreshes the local access cache for `access_changed`/`created` branch events, then relays to local SSE unconditionally (no presence gate) |
 | `TransactionEndpointImpl` | `orcs.rest/internal/` | Commits the transaction; SSE broadcast is fired by `SseTransactionCommitHandler` off the commit topic (not inline) |
 | `BranchEndpointImpl` | `orcs.rest/internal/` | Branch REST ops; only `rebaselined` is broadcast here (imperative). Others broadcast from the ORCS chokepoint |
 | `OrcsBranchImpl` | `orcs.core/internal/` | Single branch chokepoint: fires `BranchChangeTopic` on every branch mutation (carries `originId` + `associatedArtifactId` when the `Branch` is loaded) |
