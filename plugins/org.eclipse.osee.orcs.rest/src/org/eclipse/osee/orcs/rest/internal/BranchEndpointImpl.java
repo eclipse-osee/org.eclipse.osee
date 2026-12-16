@@ -941,6 +941,9 @@ public class BranchEndpointImpl implements BranchEndpoint {
    @Override
    public void setBranchAcl(BranchId branch, ArtifactId subjectId, PermissionEnum permission) {
       Branch branchToken = requireModifyAccess(branch);
+      if (permission == PermissionEnum.NONE || permission == PermissionEnum.USER_LOCK) {
+         throw new BadRequestException(String.format("Permission %s can not be set on a branch.", permission.getName()));
+      }
       orcsApi.getBranchOps().setBranchPermission(getAclSubject(subjectId), branchToken, permission);
    }
 

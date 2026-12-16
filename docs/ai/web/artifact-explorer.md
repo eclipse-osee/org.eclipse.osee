@@ -245,7 +245,7 @@ Editability is **live and per branch**. `editableFor(branchIdSignal)` backs ever
 
 `/ple/branch-access?branchId=&branchType=` (navigator and Branch Management) shows the user's own access to everyone. Listing entries, searching users/groups, and changing entries **require the Osee Admin role** (`requireOseeAdmin` in `BranchEndpointImpl`); `canModifyAccess` is `isOseeAdmin()` and is false on Common. Osee Access Admin does **not** grant this in the web. The header help button opens topic `branch-access` (`assets/help/branch-access/overview.md`); keep it in sync with these rules.
 
-- **Permission choices** - Read, Write, Full Access, Deny. `AccessCache` skips USER_LOCK for branches, so Lock is not offered; an entry set elsewhere is still shown as is.
+- **Permission choices** - Read, Write, Full Access, Deny. `AccessCache` skips USER_LOCK for branches, so Lock is not offered, and the PUT .../acl/{subject}/{permission} endpoint rejects Lock and None with a 400; an entry set elsewhere is still shown as is.
 - **Confirmation** - remove always confirms; lowering a permission confirms when it is the user's own entry or the last Full Access entry (`BranchAccessConfirmDialogComponent`).
 - **Errors** - short text via `setErrorTextAndDetails`, server details summarized by `summarizeServerError` (`@osee/shared/utils`).
 

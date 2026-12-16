@@ -181,7 +181,11 @@ public class AccessControlServiceImpl extends AbstractAccessControlService {
          applyBranchAccess(branchId);
       } catch (RuntimeException ex) {
          // A half-applied refresh could leave a revoked subject with access, so rebuild everything, then report.
-         reloadCache();
+         try {
+            reloadCache();
+         } catch (RuntimeException reloadEx) {
+            ex.addSuppressed(reloadEx);
+         }
          throw ex;
       }
    }
