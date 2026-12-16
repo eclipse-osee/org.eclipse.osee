@@ -181,6 +181,16 @@ public interface ArtifactToken extends ArtifactId, HasBranch, NamedId, HasArtifa
 
    }
 
+   /**
+    * Same artifact id, and same branch unless either branch is invalid (SENTINEL). Unlike equals, not transitive.
+    */
+   public default boolean isSameArtifact(ArtifactToken other) {
+      if (other == null || !getId().equals(other.getId())) {
+         return false;
+      }
+      return getBranch().isInvalid() || other.getBranch().isInvalid() || isOnSameBranch(other);
+   }
+
    public default ArtifactToken getToken() {
       return ArtifactToken.valueOf(getId(), getName(), getBranch(), getArtifactType());
    }

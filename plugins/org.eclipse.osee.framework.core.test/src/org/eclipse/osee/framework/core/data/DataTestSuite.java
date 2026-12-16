@@ -17,7 +17,10 @@ import org.junit.runner.RunWith;
 import org.junit.runners.Suite;
 
 @RunWith(Suite.class)
-@Suite.SuiteClasses({RelationTypeSideTest.class, OseeCodeVersionTest.class})
+@Suite.SuiteClasses({
+   RelationTypeSideTest.class,
+   OseeCodeVersionTest.class,
+   ArtifactTokenIsSameArtifactTest.class})
 /**
  * @author Roberto E. Escobar
  */
