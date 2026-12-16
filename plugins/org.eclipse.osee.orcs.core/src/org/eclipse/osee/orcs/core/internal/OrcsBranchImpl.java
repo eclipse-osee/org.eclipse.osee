@@ -295,14 +295,20 @@ public class OrcsBranchImpl implements OrcsBranch {
 
    @Override
    public void removeBranchPermission(ArtifactId subject, BranchId branch) {
-      if (branchStore.removeBranchPermission(subject, branch) > 0) {
-         onBranchAccessChanged(branch);
-      }
+      branchStore.removeBranchPermission(subject, branch);
+      onBranchAccessChanged(branch);
    }
 
-   /** ACL rows are written in SQL, so the branch's cache entries are refreshed before clients re-check. */
+   /**
+    * ACL rows are written in SQL, so the branch's cache entries are refreshed before clients re-check. The event is
+    * posted even if the refresh fails, so clients and peer servers still re-check and refresh their own caches.
+    */
    private void onBranchAccessChanged(BranchId branch) {
-      orcsApi.getAccessControlService().refreshBranchAccess(branch);
+      try {
+         orcsApi.getAccessControlService().refreshBranchAccess(branch);
+      } catch (RuntimeException ex) {
+         logger.error(ex, "Failed to refresh access cache for branch [%s]", branch);
+      }
       postBranchChangeEvent(branch, WebBranchChangeType.ACCESS_CHANGED.getWebValue());
    }
 
