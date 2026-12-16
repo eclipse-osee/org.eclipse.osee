@@ -32,10 +32,10 @@ where
         .into_iter()
         .scan(
             (
-                0,
-                0,
-                0,
-                0,
+                0usize,
+                0usize,
+                0usize,
+                0usize,
                 Rate::Neutral,
                 Rate::Neutral,
                 Rate::Neutral,
@@ -89,22 +89,22 @@ where
                 *feature_state = match feature_rate {
                     Rate::Neutral => *feature_state,
                     Rate::Increasing => *feature_state + 1,
-                    Rate::Decreasing => *feature_state - 1,
+                    Rate::Decreasing => feature_state.saturating_sub(1),
                 };
                 *config_state = match config_rate {
                     Rate::Neutral => *config_state,
                     Rate::Increasing => *config_state + 1,
-                    Rate::Decreasing => *config_state - 1,
+                    Rate::Decreasing => config_state.saturating_sub(1),
                 };
                 *group_state = match group_rate {
                     Rate::Neutral => *group_state,
                     Rate::Increasing => *group_state + 1,
-                    Rate::Decreasing => *group_state - 1,
+                    Rate::Decreasing => group_state.saturating_sub(1),
                 };
                 *substitution_state = match substitution_rate {
                     Rate::Neutral => *substitution_state,
                     Rate::Increasing => *substitution_state + 1,
-                    Rate::Decreasing => *substitution_state - 1,
+                    Rate::Decreasing => substitution_state.saturating_sub(1),
                 };
                 match current {
                     LexerToken::Illegal => None,
@@ -177,6 +177,7 @@ where
 #[cfg(test)]
 mod tests {
 
+    use applicability_lexer_base::applicability_structure::LexerToken;
     use applicability_lexer_config_markdown::ApplicabilityMarkdownLexerConfig;
     use applicability_lexer_multi_stage_lexer::lexer::tokenize_comments;
     use nom_locate::LocatedSpan;
@@ -351,5 +352,22 @@ Text that is only included when feature a is excluded.
         assert_eq!(results.len(), 2);
         assert_eq!(results[0].len(), 1);
         assert_eq!(results[1].len(), 9);
+    }
+
+    #[test]
+    fn unmatched_end_tags_clamp_at_zero_and_preserve_following_chunks() {
+        let pos = ((0, 0, 0), (0, 0, 0));
+        let tokens = vec![
+            LexerToken::EndFeature(pos),
+            LexerToken::EndConfiguration(pos),
+            LexerToken::EndConfigurationGroup(pos),
+            LexerToken::Text(LocatedSpan::new_extra("plain", ((0, 0, 0), (0, 0, 0))), pos),
+            LexerToken::Feature(pos),
+            LexerToken::EndFeature(pos),
+        ];
+        let results = chunk(tokens);
+        assert_eq!(results.len(), 5);
+        assert!(matches!(results[3][0], LexerToken::Text(_, _)));
+        assert_eq!(results[4].len(), 2);
     }
 }

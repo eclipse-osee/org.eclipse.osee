@@ -40,7 +40,7 @@ pub trait StartCommentMultiLine {
         finder.find(input.as_bytes())
     }
     fn has_start_comment_multi_line_support(&self) -> bool;
-    fn start_comment_multi_line<'x, I, E>(&self) -> impl Parser<I, Output = I, Error = E>
+    fn start_comment_multi_line<'x, I, E>(&'x self) -> impl Parser<I, Output = I, Error = E>
     where
         I: Input + Compare<&'x str>,
         I::Item: AsChar,
@@ -56,8 +56,10 @@ pub trait StartCommentMultiLine {
     {
         take_till(|x| self.is_start_comment_multi_line::<I>(x))
     }
-    fn start_comment_multi_line_tag<'x>(&self) -> &'x str;
-    fn take_until_start_comment_multi_line<'x, I, E>(&self) -> impl Parser<I, Output = I, Error = E>
+    fn start_comment_multi_line_tag(&self) -> &str;
+    fn take_until_start_comment_multi_line<'x, I, E>(
+        &'x self,
+    ) -> impl Parser<I, Output = I, Error = E>
     where
         I: Input + Compare<&'x str> + FindSubstring<&'x str>,
         I::Item: AsChar,
@@ -126,7 +128,7 @@ pub trait EndCommentMultiLine {
         finder.find(input.as_bytes())
     }
     fn has_end_comment_multi_line_support(&self) -> bool;
-    fn end_comment_multi_line<'x, I, E>(&self) -> impl Parser<I, Output = I, Error = E>
+    fn end_comment_multi_line<'x, I, E>(&'x self) -> impl Parser<I, Output = I, Error = E>
     where
         I: Input + Compare<&'x str>,
         I::Item: AsChar,
@@ -142,8 +144,10 @@ pub trait EndCommentMultiLine {
     {
         take_till(|x| self.is_end_comment_multi_line::<I>(x))
     }
-    fn end_comment_multi_line_tag<'x>(&self) -> &'x str;
-    fn take_until_end_comment_multi_line<'x, I, E>(&self) -> impl Parser<I, Output = I, Error = E>
+    fn end_comment_multi_line_tag(&self) -> &str;
+    fn take_until_end_comment_multi_line<'x, I, E>(
+        &'x self,
+    ) -> impl Parser<I, Output = I, Error = E>
     where
         I: Input + Compare<&'x str> + FindSubstring<&'x str>,
         I::Item: AsChar,

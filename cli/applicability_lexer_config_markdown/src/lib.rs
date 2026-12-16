@@ -72,7 +72,7 @@ impl StartCommentSingleLineTerminated for ApplicabilityMarkdownLexerConfig<'_, '
         true
     }
 
-    fn start_comment_single_line_terminated_tag<'x>(&self) -> &'x str {
+    fn start_comment_single_line_terminated_tag(&self) -> &str {
         "``"
     }
 }
@@ -96,7 +96,7 @@ impl EndCommentSingleLineTerminated for ApplicabilityMarkdownLexerConfig<'_, '_,
         true
     }
 
-    fn end_comment_single_line_tag<'x>(&self) -> &'x str {
+    fn end_comment_single_line_tag(&self) -> &str {
         "``"
     }
 }
@@ -114,7 +114,7 @@ impl StartCommentSingleLineNonTerminated for ApplicabilityMarkdownLexerConfig<'_
         false
     }
 
-    fn start_comment_single_line_non_terminated_tag<'x>(&self) -> &'x str {
+    fn start_comment_single_line_non_terminated_tag(&self) -> &str {
         ""
     }
 }
@@ -128,7 +128,7 @@ impl StartCommentMultiLine for ApplicabilityMarkdownLexerConfig<'_, '_, '_, '_> 
         false
     }
 
-    fn start_comment_multi_line_tag<'x>(&self) -> &'x str {
+    fn start_comment_multi_line_tag(&self) -> &str {
         ""
     }
 
@@ -145,7 +145,7 @@ impl EndCommentMultiLine for ApplicabilityMarkdownLexerConfig<'_, '_, '_, '_> {
         false
     }
 
-    fn end_comment_multi_line_tag<'x>(&self) -> &'x str {
+    fn end_comment_multi_line_tag(&self) -> &str {
         ""
     }
 

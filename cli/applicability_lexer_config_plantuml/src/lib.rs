@@ -73,7 +73,7 @@ impl StartCommentSingleLineTerminated for ApplicabilityPlantumlLexerConfig<'_, '
         true
     }
 
-    fn start_comment_single_line_terminated_tag<'x>(&self) -> &'x str {
+    fn start_comment_single_line_terminated_tag(&self) -> &str {
         "/'"
     }
 }
@@ -97,7 +97,7 @@ impl EndCommentSingleLineTerminated for ApplicabilityPlantumlLexerConfig<'_, '_,
         true
     }
 
-    fn end_comment_single_line_tag<'x>(&self) -> &'x str {
+    fn end_comment_single_line_tag(&self) -> &str {
         "'/"
     }
 }
@@ -115,7 +115,7 @@ impl StartCommentSingleLineNonTerminated for ApplicabilityPlantumlLexerConfig<'_
         true
     }
 
-    fn start_comment_single_line_non_terminated_tag<'x>(&self) -> &'x str {
+    fn start_comment_single_line_non_terminated_tag(&self) -> &str {
         "'"
     }
     fn start_comment_single_line_non_terminated_position<I>(&self, input: &I) -> Option<usize>
@@ -135,7 +135,7 @@ impl StartCommentMultiLine for ApplicabilityPlantumlLexerConfig<'_, '_, '_, '_> 
         input.as_char() == '/'
     }
 
-    fn start_comment_multi_line_tag<'x>(&self) -> &'x str {
+    fn start_comment_multi_line_tag(&self) -> &str {
         "/'"
     }
 
@@ -158,7 +158,7 @@ impl EndCommentMultiLine for ApplicabilityPlantumlLexerConfig<'_, '_, '_, '_> {
         input.as_char() == '\''
     }
 
-    fn end_comment_multi_line_tag<'x>(&self) -> &'x str {
+    fn end_comment_multi_line_tag(&self) -> &str {
         "'/"
     }
 

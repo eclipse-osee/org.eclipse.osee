@@ -12,7 +12,7 @@
 # 
 package(default_visibility = ["//visibility:public"])
 # Feature[INTERNAL_RELEASE_ONLY]
-load("@rules_osee//bat:apply_applicability.bzl","apply_applicability")
+load("@rules_osee//ple:apply_applicability.bzl", "apply_applicability")
 apply_applicability(
     name="applic_BUILD",
     srcs=["BUILD"],

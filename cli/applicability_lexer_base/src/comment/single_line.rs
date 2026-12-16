@@ -63,7 +63,7 @@ pub trait StartCommentSingleLineTerminated {
     }
     fn has_start_comment_single_line_terminated_support(&self) -> bool;
     fn start_comment_single_line_terminated<'x, I, E>(
-        &self,
+        &'x self,
     ) -> impl Parser<I, Output = I, Error = E>
     where
         I: Input + Compare<&'x str>,
@@ -82,9 +82,9 @@ pub trait StartCommentSingleLineTerminated {
     {
         take_till(|x| self.is_start_comment_single_line_terminated::<I>(x))
     }
-    fn start_comment_single_line_terminated_tag<'x>(&self) -> &'x str;
+    fn start_comment_single_line_terminated_tag(&self) -> &str;
     fn take_until_start_comment_single_line_terminated<'x, I, E>(
-        &self,
+        &'x self,
     ) -> impl Parser<I, Output = I, Error = E>
     where
         I: Input + Compare<&'x str> + FindSubstring<&'x str>,
@@ -140,7 +140,7 @@ pub trait StartCommentSingleLineNonTerminated {
     }
     fn has_start_comment_single_line_non_terminated_support(&self) -> bool;
     fn start_comment_single_line_non_terminated<'x, I, E>(
-        &self,
+        &'x self,
     ) -> impl Parser<I, Output = I, Error = E>
     where
         I: Input + Compare<&'x str>,
@@ -159,9 +159,9 @@ pub trait StartCommentSingleLineNonTerminated {
     {
         take_till(|x| self.is_start_comment_single_line_non_terminated::<I>(x))
     }
-    fn start_comment_single_line_non_terminated_tag<'x>(&self) -> &'x str;
+    fn start_comment_single_line_non_terminated_tag(&self) -> &str;
     fn take_until_start_comment_single_line_non_terminated<'x, I, E>(
-        &self,
+        &'x self,
     ) -> impl Parser<I, Output = I, Error = E>
     where
         I: Input + Compare<&'x str> + FindSubstring<&'x str>,
@@ -205,7 +205,7 @@ pub trait EndCommentSingleLineTerminated {
         }
     }
     fn has_end_comment_single_line_terminated_support(&self) -> bool;
-    fn end_comment_single_line<'x, I, E>(&self) -> impl Parser<I, Output = I, Error = E>
+    fn end_comment_single_line<'x, I, E>(&'x self) -> impl Parser<I, Output = I, Error = E>
     where
         I: Input + Compare<&'x str>,
         I::Item: AsChar,
@@ -221,8 +221,10 @@ pub trait EndCommentSingleLineTerminated {
     {
         take_till(|x| self.is_end_comment_single_line::<I>(x))
     }
-    fn end_comment_single_line_tag<'x>(&self) -> &'x str;
-    fn take_until_end_comment_single_line<'x, I, E>(&self) -> impl Parser<I, Output = I, Error = E>
+    fn end_comment_single_line_tag(&self) -> &str;
+    fn take_until_end_comment_single_line<'x, I, E>(
+        &'x self,
+    ) -> impl Parser<I, Output = I, Error = E>
     where
         I: Input + Compare<&'x str> + FindSubstring<&'x str>,
         I::Item: AsChar,

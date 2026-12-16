@@ -98,9 +98,8 @@ pub fn is_schema_supported(
     )
 }
 
-pub fn get_config_for_name_and_ext<'a, 'b, I>(
-    file_name: &str,
-    file_extension: &str,
+fn parse_with_doc_config<'a, 'b, I>(
+    config: DocTypeConfig<'static, 'static, 'static, 'static, 'static>,
 ) -> impl Fn(I) -> Result<Vec<ApplicabilityExprKind<I>>, ApplicabilityParserError>
 where
     I: Input
@@ -119,9 +118,6 @@ where
     <I as Input>::Item: AsChar,
     ApplicabilityTag<I, String>: From<I>,
 {
-    let schema =
-        get_schema_from_file_name_and_extension(Some(file_name), Some(file_extension), "", "");
-    let config = get_doc_config(schema);
     move |input| {
         let span = LocatedSpan::new_extra(input, ((0, 0, 0), (0, 0, 0)));
         match &config {
@@ -158,6 +154,32 @@ where
     }
 }
 
+pub fn get_config_for_name_and_ext<'a, 'b, I>(
+    file_name: &str,
+    file_extension: &str,
+) -> impl Fn(I) -> Result<Vec<ApplicabilityExprKind<I>>, ApplicabilityParserError>
+where
+    I: Input
+        + for<'x> Compare<&'x str>
+        + for<'x> FindSubstring<&'x str>
+        + AsBytes
+        + Offset
+        + Send
+        + Sync
+        + Default
+        + Clone
+        + Debug
+        + 'a,
+    StringOrByteArray<'b>: From<I>,
+    'a: 'b,
+    <I as Input>::Item: AsChar,
+    ApplicabilityTag<I, String>: From<I>,
+{
+    let schema =
+        get_schema_from_file_name_and_extension(Some(file_name), Some(file_extension), "", "");
+    parse_with_doc_config(get_doc_config(schema))
+}
+
 #[tracing::instrument(name = "Fetching document configuration")]
 pub fn get_config_from_file<'a, 'b, I>(
     file: &Path,
@@ -179,42 +201,41 @@ where
     <I as Input>::Item: AsChar,
     ApplicabilityTag<I, String>: From<I>,
 {
-    let schema = get_schema_from_file(file, "", "");
-    let config = get_doc_config(schema);
-    move |input| {
-        let span = LocatedSpan::new_extra(input, ((0, 0, 0), (0, 0, 0)));
-        match &config {
-            DocTypeConfig::Md(applicabilty_markdown_lexer_config) => {
-                parse_applicability(span, applicabilty_markdown_lexer_config)
-            }
-            DocTypeConfig::Cpp(applicabilty_cpp_like_lexer_config) => {
-                parse_applicability(span, applicabilty_cpp_like_lexer_config)
-            }
-            DocTypeConfig::Build(applicability_build_file_lexer_config) => {
-                parse_applicability(span, applicability_build_file_lexer_config)
-            }
-            DocTypeConfig::Conf(applicability_conf_lexer_config) => {
-                parse_applicability(span, applicability_conf_lexer_config)
-            }
-            DocTypeConfig::Rust(applicabilty_rust_lexer_config) => {
-                parse_applicability(span, applicabilty_rust_lexer_config)
-            }
-            DocTypeConfig::Latex(applicability_latex_lexer_config) => {
-                parse_applicability(span, applicability_latex_lexer_config)
-            }
-            DocTypeConfig::Plantuml(applicability_plantuml_lexer_config) => {
-                parse_applicability(span, applicability_plantuml_lexer_config)
-            }
-            DocTypeConfig::Custom(applicability_custom_lexer_config) => {
-                parse_applicability(span, applicability_custom_lexer_config)
-            }
-            DocTypeConfig::NotSupported => Ok(vec![ApplicabilityExprKind::Text(Text {
-                text: span.into_fragment(),
-                start_position: UpdatableValue::new((0, 0, 0)),
-                end_position: UpdatableValue::new((0, 0, 0)),
-            })]),
-        }
-    }
+    get_config_from_file_with_syntax(file, "", "")
+}
+
+#[tracing::instrument(name = "Fetching document configuration with custom syntax")]
+pub fn get_config_from_file_with_syntax<'a, 'b, I>(
+    file: &Path,
+    start_comment_syntax: &str,
+    end_comment_syntax: &str,
+) -> impl Fn(I) -> Result<Vec<ApplicabilityExprKind<I>>, ApplicabilityParserError>
+where
+    I: Input
+        + for<'x> Compare<&'x str>
+        + for<'x> FindSubstring<&'x str>
+        + AsBytes
+        + Offset
+        + Send
+        + Sync
+        + Default
+        + Clone
+        + Debug
+        + 'a,
+    StringOrByteArray<'b>: From<I>,
+    'a: 'b,
+    <I as Input>::Item: AsChar,
+    ApplicabilityTag<I, String>: From<I>,
+{
+    let schema = if start_comment_syntax.is_empty() {
+        get_schema_from_file(file, start_comment_syntax, end_comment_syntax)
+    } else {
+        SupportedSchema::Custom(
+            start_comment_syntax.to_owned(),
+            end_comment_syntax.to_owned(),
+        )
+    };
+    parse_with_doc_config(get_doc_config(schema))
 }
 
 pub fn get_comment_syntax_from_file_name_and_extension<'a>(

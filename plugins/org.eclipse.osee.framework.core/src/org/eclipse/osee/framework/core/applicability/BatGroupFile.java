@@ -34,7 +34,7 @@ public class BatGroupFile extends BatFile {
             namedViewApplicabilityMap.get(f.getName()))).collect(Collectors.toList()));
       List<ArtifactReadable> configs =
          configOrGroup.getRelated(CoreRelationTypes.PlConfigurationGroup_BranchView).getList();
-      this.setConfigs(configs.stream().map(x -> x.getName().replace(" ", "_")).collect(Collectors.toList()));
+      this.setConfigs(configs.stream().map(x -> x.getName().replace(" ", "_")).sorted().collect(Collectors.toList()));
    }
 
    /**

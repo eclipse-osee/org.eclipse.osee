@@ -73,7 +73,7 @@ impl StartCommentSingleLineTerminated for ApplicabilityRustLexerConfig<'_, '_, '
         true
     }
 
-    fn start_comment_single_line_terminated_tag<'x>(&self) -> &'x str {
+    fn start_comment_single_line_terminated_tag(&self) -> &str {
         "/*"
     }
 }
@@ -97,7 +97,7 @@ impl EndCommentSingleLineTerminated for ApplicabilityRustLexerConfig<'_, '_, '_,
         true
     }
 
-    fn end_comment_single_line_tag<'x>(&self) -> &'x str {
+    fn end_comment_single_line_tag(&self) -> &str {
         "*/"
     }
 }
@@ -122,7 +122,7 @@ impl StartCommentSingleLineNonTerminated for ApplicabilityRustLexerConfig<'_, '_
             .find(input.as_bytes())
     }
 
-    fn start_comment_single_line_non_terminated_tag<'x>(&self) -> &'x str {
+    fn start_comment_single_line_non_terminated_tag(&self) -> &str {
         "//"
     }
 }
@@ -136,7 +136,7 @@ impl StartCommentMultiLine for ApplicabilityRustLexerConfig<'_, '_, '_, '_, '_> 
         input.as_char() == '/'
     }
 
-    fn start_comment_multi_line_tag<'x>(&self) -> &'x str {
+    fn start_comment_multi_line_tag(&self) -> &str {
         "/*"
     }
     fn start_comment_multi_line_position<I>(&self, input: &I) -> Option<usize>
@@ -159,7 +159,7 @@ impl EndCommentMultiLine for ApplicabilityRustLexerConfig<'_, '_, '_, '_, '_> {
         input.as_char() == '*'
     }
 
-    fn end_comment_multi_line_tag<'x>(&self) -> &'x str {
+    fn end_comment_multi_line_tag(&self) -> &str {
         "*/"
     }
 

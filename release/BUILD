@@ -26,6 +26,7 @@ pkg_files(
         "@rules_osee//:applic_BUILD",
         "@rules_osee//:WORKSPACE",
         "@rules_osee//:applic_MODULE",
+        "@rules_osee//ple:files_to_release",
         "@rules_osee//bat:files_to_release",
         "@rules_osee//plconfig:files_to_release"
     ],

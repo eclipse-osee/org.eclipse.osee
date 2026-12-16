@@ -10,10 +10,11 @@
 # Contributors:
 #     Boeing - initial API and implementation
 # 
-load("@rules_osee//bat:apply_applicability.bzl","apply_applicability")
-load("@rules_osee//bat:toolchain.bzl", "bat_toolchain")
+load("@rules_osee//ple:apply_applicability.bzl", "apply_applicability")
+load("@rules_osee//ple:toolchain.bzl", "ple_toolchain")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "strip_prefix")
 load("@rules_pkg//pkg:zip.bzl", "pkg_zip")
+load("@aspect_bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load("@aspect_bazel_lib//lib:diff_test.bzl", "diff_test")
 # load("@my_product_line//config_files:defs.bzl","AVAILABLE_PLATFORMS")
 
@@ -54,12 +55,19 @@ pkg_files(
 pkg_zip(
     name="example_zipped_markdown_files",
     srcs = ["example_packaged_markdown_files"],
-    out="example_zipped_markdown_files.zip"
+    out="example_zipped_markdown_files.zip",
+    stamp=0,
+    timestamp=315532800
+)
+copy_to_directory(
+    name = "example_processed_markdown_dir",
+    srcs = [":example_processed_markdown_files"],
+    root_paths = [package_name()] if package_name() else [],
 )
 diff_test(
     name = "applic_test",
-    file1 = ":example_zipped_markdown_files",
-    file2 = "//rules_osee_examples/workspace_example/__snapshot__:example_zipped_markdown_files_snapshot.zip",
+    file1 = ":example_processed_markdown_dir",
+    file2 = "//rules_osee_examples/workspace_example/__snapshot__:expected_markdown_dir",
 )
 
 
