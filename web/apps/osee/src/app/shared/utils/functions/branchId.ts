@@ -14,7 +14,11 @@
 /** Branch ids the UI uses to mean "no branch selected" ('-1' is the sentinel, '0' the system root). */
 const NO_BRANCH_IDS: ReadonlySet<string> = new Set(['', '-1', '0']);
 
-/** True when `branchId` names a real, selectable branch. */
+/** True when `branchId` names a real, selectable branch: digits only, so it is safe in a URL path. */
 export function isValidBranchId(branchId: string | null | undefined): boolean {
-	return branchId != null && !NO_BRANCH_IDS.has(branchId);
+	return (
+		branchId != null &&
+		!NO_BRANCH_IDS.has(branchId) &&
+		/^\d+$/.test(branchId)
+	);
 }

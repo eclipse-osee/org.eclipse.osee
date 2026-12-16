@@ -177,9 +177,19 @@ public class AccessControlServiceImpl extends AbstractAccessControlService {
    @Override
    public synchronized void refreshBranchAccess(BranchId branchId) {
       ensurePopulated();
+      try {
+         applyBranchAccess(branchId);
+      } catch (RuntimeException ex) {
+         // A half-applied refresh could leave a revoked subject with access, so rebuild everything, then report.
+         reloadCache();
+         throw ex;
+      }
+   }
+
+   private void applyBranchAccess(BranchId branchId) {
       BranchToken branch = orcsApi.getQueryFactory().branchQuery().andId(branchId).getOneOrSentinel();
       if (branch.isInvalid()) {
-         // Deleted or purged branch (for example relayed from a peer): drop its cached entries.
+         // Branch no longer exists (for example deleted or purged): drop its cached entries.
          evictBranchAccess(BranchToken.create(branchId, ""));
          return;
       }

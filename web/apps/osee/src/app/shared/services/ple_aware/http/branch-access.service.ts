@@ -48,7 +48,7 @@ export class BranchAccessService {
 	>();
 
 	private branchUrl(branchId: string) {
-		return `${apiURL}/orcs/branches/${branchId}`;
+		return `${apiURL}/orcs/branches/${encodeURIComponent(branchId)}`;
 	}
 
 	/**
@@ -110,7 +110,7 @@ export class BranchAccessService {
 	setAcl(branchId: string, subjectId: string, permission: permissionEnum) {
 		return this.mutation.mutateAndNotify(
 			this.http.put<void>(
-				`${this.branchUrl(branchId)}/acl/${subjectId}/${permission}`,
+				`${this.branchUrl(branchId)}/acl/${encodeURIComponent(subjectId)}/${encodeURIComponent(permission)}`,
 				null
 			),
 			() => this.accessChanged(branchId)
@@ -120,7 +120,7 @@ export class BranchAccessService {
 	removeAcl(branchId: string, subjectId: string) {
 		return this.mutation.mutateAndNotify(
 			this.http.delete<void>(
-				`${this.branchUrl(branchId)}/acl/${subjectId}`
+				`${this.branchUrl(branchId)}/acl/${encodeURIComponent(subjectId)}`
 			),
 			() => this.accessChanged(branchId)
 		);

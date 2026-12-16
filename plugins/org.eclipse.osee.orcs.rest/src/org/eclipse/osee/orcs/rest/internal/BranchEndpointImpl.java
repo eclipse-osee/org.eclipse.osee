@@ -941,7 +941,7 @@ public class BranchEndpointImpl implements BranchEndpoint {
    @Override
    public void setBranchAcl(BranchId branch, ArtifactId subjectId, PermissionEnum permission) {
       Branch branchToken = requireModifyAccess(branch);
-      orcsApi.getAccessControlService().setPermission(getAclSubject(subjectId), branchToken, permission);
+      orcsApi.getBranchOps().setBranchPermission(getAclSubject(subjectId), branchToken, permission);
    }
 
    /** Idempotent: removing an entry that is already gone succeeds. */
