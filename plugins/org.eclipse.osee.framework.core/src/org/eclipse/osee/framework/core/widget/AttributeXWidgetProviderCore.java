@@ -88,6 +88,10 @@ public class AttributeXWidgetProviderCore {
 
          Set<DisplayHint> displayHints = attributeType.getDisplayHints();
 
+         if (displayHints.contains(DisplayHint.SortNone)) {
+            widData.set(XOption.SORT_NONE);
+         }
+
          // Attempt to get from DisplayHints if type declared which WidgetId
          if (displayHints.contains(DisplayHint.XTextFlat)) {
             widData.setWidgetId(XXFlatAttrsWidget);

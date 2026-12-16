@@ -820,7 +820,7 @@ public abstract class XXAbstractBaseXWidget<T> extends XWidget implements ISelec
       if (widData.getViewerComparator() != null) {
          return (ViewerComparator) widData.getViewerComparator();
       }
-      if (widData.is(XOption.NO_SORT) || getAttributeType().hasDisplayHint(DisplayHint.InOrder)) {
+      if (widData.is(XOption.SORT_NONE) || getAttributeType().hasDisplayHint(DisplayHint.SortNone)) {
          // Do not sort, use selectable values as supplied to dialogs
          return NoOpViewerComparator.instance;
       }
