@@ -29,7 +29,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -3259,8 +3258,7 @@ public class OrcsApplicabilityOps implements OrcsApplicability {
          //create the constraint setting based on the name of the feature
 
          //create the constraint values based on the values of the feature
-         List<String> values = new ArrayList<>(art.fetchAttributesAsStringList(CoreAttributeTypes.Value));
-         values.sort(Comparator.naturalOrder());
+         List<String> values = art.fetchAttributesAsStringList(CoreAttributeTypes.Value);
          if (art.getSoleAttributeValue(CoreAttributeTypes.FeatureMultivalued).equals(true)) {
             //write out multi-value features so they can be used in an OR'd fashion since bazel can't have multiple constraints per platform see #8763 on bazel's github
             for (int i = 0; i < values.size(); i++) {

@@ -31,15 +31,15 @@ jobs:
             cli/**/*
             !.github/workflows/rust_pr.yml
 
-      - uses: Swatinem/rust-cache@v2
-        if: steps.changed-files.outputs.any_changed == 'true'
-
       - name: cargo setup
         if: steps.changed-files.outputs.any_changed == 'true'
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@1.88.0
         with:
           targets: x86_64-unknown-linux-musl
           components: clippy, rust-std, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.changed-files.outputs.any_changed == 'true'
 
       - name: musl setup
         if: steps.changed-files.outputs.any_changed == 'true' && matrix.os == 'ubuntu-latest'
