@@ -95,11 +95,16 @@ public class UserServiceImpl implements UserService {
     */
    public List<IUserGroupArtifactToken> getUserGrps() {
       if (userGrps == null) {
-         userGrps = new ArrayList<>();
+         // Current user is null until users finish loading; do not cache so groups resolve on a later call
+         if (getCurrentUser() == null) {
+            return new ArrayList<>();
+         }
+         List<IUserGroupArtifactToken> loadedGrps = new ArrayList<>();
          Artifact userArt = OseeApiService.userArt();
          for (Artifact userGrp : userArt.getRelatedArtifacts(CoreRelationTypes.Users_Artifact)) {
-            userGrps.add(new UserGroupImpl(userGrp));
+            loadedGrps.add(new UserGroupImpl(userGrp));
          }
+         userGrps = loadedGrps;
       }
       return userGrps;
    }
