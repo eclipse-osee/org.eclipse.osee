@@ -15,6 +15,7 @@ enforcement. Update it when that feature lands.
 - **No Write Check On Commits** - `POST /orcs/txs` (`TransactionEndpointImpl`) and the ORCS
   transaction code (`orcs.core/.../internal/transaction`) never call the access control service.
   Any authenticated client can write to any branch through the API regardless of its entries.
+- **No Read Check** - nothing on the server rejects reads for a user whose branch permission is Deny. The web only turns off editing for them (`canWrite` is false), so a denied user can still load the branch's artifacts.
 - **Few Server Callers** - the only server-side permission checks found are ATS `AtsStoreServiceImpl`
   (`hasArtifactPermission` WRITE for read-only display), `MimUserPreferenceEndpointImpl`
   (`hasBranchPermission`), and `AccessControlServiceImpl.isReadOnly`. None gate writes.
@@ -40,6 +41,7 @@ enforcement. Update it when that feature lands.
 - **Chokepoint** - enforce at the commit chokepoint every write path uses (see
   `TxCallableFactory` and `TransactionCommitTopic` in `docs/ai/web/sse-real-time.md`), not per
   endpoint, so REST, ATS, MIM, and internal writers are all covered.
+- **Deny Blocks Reads** - Deny is the strongest setting, so it must block reading as well as writing: the server rejects branch reads (artifact, relation and search endpoints) with a 403 for a denied user, and the web hides the branch's content and shows an access-denied state instead of an empty or read-only view. Read, Write and Full Access still allow reading. The same system-user bypass, Common exemption and IDE decision below apply.
 - **Required Bypasses** - the system user (`SystemUser.OseeSystem`) and server-internal jobs,
   database initialization (`OseeProperties.isInDbInit()`), and demo data population, which write
   to baselines before any entries exist.
@@ -54,6 +56,7 @@ enforcement. Update it when that feature lands.
 - **Rejected Before Grant** - extend
   `web/apps/osee/playwright/specs/artifact-explorer/tests/branch-access-sse.e2e-spec.ts`: a write by
   the restricted user before the grant must fail. That spec currently proves UI gating only.
+- **Deny Reads** - a denied user gets a 403 on artifact load, relation load and search for the branch, and the explorer shows the access-denied state; a user with Read can load but not edit.
 - **Integration** - `BranchEndpointTest` / transaction endpoint tests for allowed, denied, Common,
   system-user, and db-init cases.
 
