@@ -37,7 +37,7 @@ public class OrphanAndDuplicateParentValidationRule extends AbstractValidationRu
          if (!atsApi.getStoreService().isHistorical(artifact)) {
             int count =
                atsApi.getRelationResolver().getRelatedCount(artifact, CoreRelationTypes.DefaultHierarchical_Parent);
-            if (count == 0 && !CoreArtifactTokens.DefaultHierarchyRoot.equals(artifact)) {
+            if (count == 0 && !CoreArtifactTokens.DefaultHierarchyRoot.isSameArtifact(artifact)) {
                logError(artifact, "is orphaned (no parent on Default Hierarchy).", rd);
             } else if (count > 1) {
                logError(artifact, String.format("has %s parents (duplicate parents on Default Hierarchy).", count), rd);
