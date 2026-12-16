@@ -1,15 +1,15 @@
 /*********************************************************************
-* Copyright (c) 2025 Boeing
-*
-* This program and the accompanying materials are made
-* available under the terms of the Eclipse Public License 2.0
-* which is available at https://www.eclipse.org/legal/epl-2.0/
-*
-* SPDX-License-Identifier: EPL-2.0
-*
-* Contributors:
-*     Boeing - initial API and implementation
-**********************************************************************/
+ * Copyright (c) 2025 Boeing
+ *
+ * This program and the accompanying materials are made
+ * available under the terms of the Eclipse Public License 2.0
+ * which is available at https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Contributors:
+ *     Boeing - initial API and implementation
+ **********************************************************************/
 use applicability_parser_config::get_config_for_name_and_ext;
 use applicability_sanitization::v2::SanitizeApplicabilityV2;
 use applicability_tokens_to_ast::tree::ApplicabilityExprKind;
