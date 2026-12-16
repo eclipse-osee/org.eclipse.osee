@@ -165,7 +165,11 @@ public class OrcsBranchImpl implements OrcsBranch {
          branchStore.createBranch(branchData, userService, orcsApi.tokenService());
          if (branchData.isInheritAccess()) {
             // The parent's ACL rows were copied in SQL; refresh so access checks see them.
-            orcsApi.getAccessControlService().refreshBranchAccess(branchData.getBranch());
+            try {
+               orcsApi.getAccessControlService().refreshBranchAccess(branchData.getBranch());
+            } catch (RuntimeException ex) {
+               logger.error(ex, "Failed to refresh access cache for created branch [%s]", branchData.getBranch());
+            }
          }
       }
       if (!branchData.getCategories().isEmpty()) {

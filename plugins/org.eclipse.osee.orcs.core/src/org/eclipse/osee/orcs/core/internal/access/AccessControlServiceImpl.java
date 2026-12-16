@@ -179,6 +179,8 @@ public class AccessControlServiceImpl extends AbstractAccessControlService {
       ensurePopulated();
       BranchToken branch = orcsApi.getQueryFactory().branchQuery().andId(branchId).getOneOrSentinel();
       if (branch.isInvalid()) {
+         // Deleted or purged branch (for example relayed from a peer): drop its cached entries.
+         evictBranchAccess(BranchToken.create(branchId, ""));
          return;
       }
       Map<ArtifactId, Pair<PermissionEnum, ArtifactTypeToken>> rows = new HashMap<>();
@@ -201,6 +203,18 @@ public class AccessControlServiceImpl extends AbstractAccessControlService {
             cache.accessControlListCache.remove(subject.getId(), accessObject);
             cache.objectToSubjectCache.removeValue(accessObject, subject);
          }
+      }
+   }
+
+   private void evictBranchAccess(BranchToken branch) {
+      BranchAccessObject accessObject = BranchAccessObject.valueOf(branch);
+      Collection<ArtifactId> cachedSubjects = cache.objectToSubjectCache.getValues(accessObject);
+      if (cachedSubjects == null) {
+         return;
+      }
+      for (ArtifactId subject : new HashSet<>(cachedSubjects)) {
+         cache.accessControlListCache.remove(subject.getId(), accessObject);
+         cache.objectToSubjectCache.removeValue(accessObject, subject);
       }
    }
 

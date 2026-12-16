@@ -948,13 +948,7 @@ public class BranchEndpointImpl implements BranchEndpoint {
    @Override
    public void removeBranchAcl(BranchId branch, ArtifactId subjectId) {
       Branch branchToken = requireModifyAccess(branch);
-      IAccessControlService accessService = orcsApi.getAccessControlService();
-      for (AccessControlData data : accessService.getAccessControlList(branchToken)) {
-         if (data.getSubject().getId().equals(subjectId.getId())) {
-            accessService.removeAccessControlDataIf(true, data);
-            return;
-         }
-      }
+      orcsApi.getBranchOps().removeBranchPermission(subjectId, branchToken);
    }
 
    @Override
