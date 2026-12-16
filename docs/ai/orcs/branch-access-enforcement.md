@@ -58,3 +58,4 @@ enforcement. Update it when that feature lands.
   system-user, and db-init cases.
 
 - **Multi-Server** - the access cache is per server. A peer receives the change as a server-to-server BRANCH_CHANGED event; ServerToServerEventListener calls efreshBranchAccess(branch) for ccess_changed and created events before rebroadcasting to its own SSE clients. A failed refresh is logged and leaves that peer stale until the next event. ACL changes made from the IDE emit no event and are not synced across servers.
+- **Multi-Server Verified** - checked manually on two servers sharing one database and broker: an admin changing a user's access on server 1 updated that user's open explorer on server 2 live (editable or read-only) with no refresh. Not yet checked: IDE-originated ACL changes and a failed peer refresh.
