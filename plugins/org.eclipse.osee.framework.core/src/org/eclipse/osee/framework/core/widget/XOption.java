@@ -102,7 +102,7 @@ public enum XOption {
 
    SORT_ASC(), // Default
    SORT_DES(),
-   NO_SORT(),
+   SORT_NONE(),
 
    COMP_4(),
    COMP_6(),
@@ -179,7 +179,7 @@ public enum XOption {
       if (!loaded) {
          setupSet(VAL_NO_SEL, VAL_MULTI_SEL, VAL_SINGLE_SEL, VAL_MULTI_TEXT, VAL_SINGLE_TEXT, VAL_NOT_APPLICABLE);
          setupSet(LABEL_AFTER, LABEL_BEFORE, NO_LABEL);
-         setupSet(SORT_ASC, SORT_DES, NO_SORT);
+         setupSet(SORT_ASC, SORT_DES, SORT_NONE);
          setupSet(COMP_4, COMP_6, COMP_8, COMP_10);
          setupSet(GCOMP_4, GCOMP_6, GCOMP_8, GCOMP_10);
          setupSet(ALIGN_CENTER, ALIGN_LEFT, ALIGN_RIGHT);
