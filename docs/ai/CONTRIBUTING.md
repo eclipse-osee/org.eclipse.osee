@@ -20,7 +20,30 @@ Never guess at root causes or apply speculative fixes. When something doesn't wo
 
 ### Design for quality
 
-Do not cut corners. Research industry best practices before implementing infrastructure, architecture, or patterns that will be long-lived. Use the best architecture — not the quickest one to type. If multiple approaches exist, compare them honestly and choose based on correctness, performance, and maintainability — not implementation speed.
+Do not cut corners. Research industry best practices before implementing infrastructure, architecture, or patterns that will be long-lived. Use the best architecture — not the quickest one to type. If multiple approaches exist, compare them honestly and choose based on correctness, performance, and maintainability — not implementation speed. "Best" usually means the simplest design that fully meets the need, not the most elaborate one.
+
+### Keep it simple
+
+- **Simplest thing that fully works.** Add complexity (layers, options, abstractions, configurability) only when a current requirement needs it and it pays for itself. Not for hypothetical future needs.
+- **Simple, but built to grow.** Simplicity is about not building what isn't needed, not about designs that paint us into a corner. Make the code robust, scalable, and extensible:
+  - **Robust:** handles real-world inputs, failures, and concurrency (see "Correctness first").
+  - **Scalable:** works at realistic data sizes and load. No per-item requests, unbounded loads, or quadratic work where the data can grow.
+  - **Extensible:** the likely next change (another file type, another state, another product's data) is an addition at a clear extension point — a registry entry, an enum value, a new implementation of an interface — not a rewrite.
+  - **The line:** add the seam that makes growth cheap; don't build the future features themselves.
+- **Less code for the same result wins.** If a smaller change is just as correct, readable, and maintainable, write that one. Every line is something to review, test, and maintain.
+- **Use what already exists.** Before writing something new, check the platform, the framework (Angular, Material, CDK, RxJS, OSGi, ORCS), and this codebase for an existing feature or utility.
+
+### Adopt standard solutions before building your own
+
+For well-established problems, prefer a mature, widely used, maintained solution over a hand-rolled one. This matters most for large or security-sensitive features — authentication, authorization, user and group management, session handling, cryptography, date/time handling, parsing standard formats — where a home-grown version is a long-term maintenance cost and a likely source of bugs.
+
+Build it yourself only when one of these holds, and say which in the change:
+
+- **No adequate option.** The available options don't meet the requirements.
+- **Simpler to own.** It is small and simple enough that it isn't worth the cost of another dependency (supply-chain risk, upgrades, bundle size, licensing).
+- **Doesn't fit.** A standard option would fight the framework or architecture, or doesn't make sense here.
+
+Before adding a new dependency, check its license compatibility with EPL-2.0, maintenance activity, and size, and prefer one already in use in the repo. For a non-trivial feature, name the standard options considered and why one was or wasn't used.
 
 ### Requirements for all code output
 

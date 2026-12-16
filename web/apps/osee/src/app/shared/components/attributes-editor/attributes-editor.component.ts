@@ -56,6 +56,9 @@ import {
 	NativeContentAttribute,
 	NativeContentEditorComponent,
 	NativeEditorAttributes,
+	NO_PENDING_NATIVE_CONTENT,
+	PendingNativeContent,
+	summarizeNativeChanges,
 } from './native-content-editor/native-content-editor.component';
 import { AttributeFieldGroupComponent } from './attribute-field-group/attribute-field-group.component';
 import { AttributeDeleteButtonComponent } from './attribute-delete-button/attribute-delete-button.component';
@@ -179,9 +182,9 @@ export class AttributesEditorComponent {
 	private nativeContentChanges: attribute<string, ATTRIBUTETYPEID>[] = [];
 
 	// Pending display values for the native content editor
-	protected readonly pendingNativeName = signal<string | null>(null);
-	protected readonly pendingNativeExtension = signal<string | null>(null);
-	protected readonly hasUnsavedNativeChanges = signal<boolean>(false);
+	protected readonly pendingNative = signal<PendingNativeContent>(
+		NO_PENDING_NATIVE_CONTENT
+	);
 
 	emitUpdatedAttributes() {
 		// Collect typeIds already handled by native content changes to avoid duplicates.
@@ -231,17 +234,7 @@ export class AttributesEditorComponent {
 	handleNativeContentChanges(changes: attribute<string, ATTRIBUTETYPEID>[]) {
 		this.nativeContentChanges = changes;
 
-		// Extract pending display values from the changes
-		const nameChange = changes.find(
-			(a) => a.typeId === BASEATTRIBUTETYPEIDENUM.NAME
-		);
-		const extChange = changes.find(
-			(a) => a.typeId === ATTRIBUTETYPEIDENUM.EXTENSION
-		);
-
-		this.pendingNativeName.set(nameChange?.value ?? null);
-		this.pendingNativeExtension.set(extChange?.value ?? null);
-		this.hasUnsavedNativeChanges.set(changes.length > 0);
+		this.pendingNative.set(summarizeNativeChanges(changes));
 
 		this.emitUpdatedAttributes();
 	}
@@ -252,9 +245,7 @@ export class AttributesEditorComponent {
 	 */
 	resetAfterSave() {
 		this.nativeContentChanges = [];
-		this.pendingNativeName.set(null);
-		this.pendingNativeExtension.set(null);
-		this.hasUnsavedNativeChanges.set(false);
+		this.pendingNative.set(NO_PENDING_NATIVE_CONTENT);
 	}
 
 	// Input is required if attribute multiplicity AT_LEAST_ONE or EXACTLY_ONE

@@ -12,70 +12,113 @@
  *     Boeing - initial API and implementation
  **********************************************************************/
 -->
-<div class="tw-flex tw-min-w-min tw-items-center tw-justify-between tw-gap-2">
-	<!-- File info -->
-	<div class="tw-flex tw-flex-col">
-		<div
-			class="tw-flex tw-items-center tw-gap-2 tw-truncate tw-font-semibold">
-			@if (fileBaseName(); as fn) {
-				{{ fn }}
-			} @else {
-				<span class="tw-text-osee-neutral-60">Unnamed file</span>
-			}
-			@if (hasUnsavedChanges()) {
+<!--
+	Border and label match osee-attribute-field-group. The legend's lower half
+	sits inside the border (8px above the content), so pb-2 balances it below.
+-->
+<fieldset
+	class="tw-m-0 tw-flex tw-min-w-0 tw-flex-col tw-gap-3 tw-rounded tw-border tw-border-solid tw-border-osee-neutral-50 tw-px-3 tw-pb-2 dark:tw-border-osee-neutral-60">
+	<legend class="tw-px-1 tw-text-xs tw-font-medium">
+		{{ label() }}
+	</legend>
+	<div
+		class="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-2">
+		<!-- File info -->
+		<div class="tw-flex tw-min-w-0 tw-items-center tw-gap-3">
+			<mat-icon class="tw-shrink-0">{{ fileIcon() }}</mat-icon>
+			<div class="tw-flex tw-min-w-0 tw-flex-col">
+				@if (fullFileName(); as name) {
+					<span
+						class="tw-truncate tw-font-semibold"
+						[matTooltip]="name"
+						matTooltipShowDelay="300">
+						{{ name }}
+					</span>
+				} @else {
+					<span class="tw-text-osee-neutral-60">Unnamed file</span>
+				}
 				<span
-					class="tw-text-xs tw-font-normal tw-italic tw-text-warning">
-					(unsaved)
+					role="status"
+					aria-live="polite"
+					class="tw-text-xs">
+					@switch (saveStatus()) {
+						@case ('saving') {
+							<span
+								class="tw-inline-flex tw-items-center tw-gap-1 tw-text-osee-neutral-60">
+								<mat-progress-spinner
+									mode="indeterminate"
+									[diameter]="12"
+									[strokeWidth]="2" />
+								Saving…
+							</span>
+						}
+						@case ('error') {
+							<span class="tw-text-warning">Save failed.</span>
+						}
+						@default {
+							@if (hasUnsavedChanges()) {
+								<span class="tw-italic tw-text-caution">
+									Unsaved changes
+								</span>
+							}
+						}
+					}
 				</span>
-			}
+			</div>
 		</div>
-		<div class="tw-text-xs tw-text-osee-neutral-60">
-			Ext:
-			@if (fileExtension(); as ext) {
-				<span class="tw-font-medium">{{ ext }}</span>
-			} @else {
-				<span class="tw-italic">none</span>
+		<!-- Actions -->
+		<div class="tw-flex tw-flex-wrap tw-items-center tw-gap-2">
+			<!-- Wrappers hold the tooltips so disabled buttons still explain why. -->
+			<div [matTooltip]="downloadTooltip()">
+				<button
+					mat-icon-button
+					type="button"
+					aria-label="Download File"
+					[disabled]="!canDownload()"
+					(click)="onClickDownload()">
+					<mat-icon>download</mat-icon>
+				</button>
+			</div>
+			<div [matTooltip]="updateTooltip()">
+				<button
+					mat-icon-button
+					type="button"
+					aria-label="Update File"
+					[disabled]="!canUpdate()"
+					(click)="onClickOpenUpdate()">
+					<mat-icon>upload_file</mat-icon>
+				</button>
+			</div>
+			@if (saveStatus() === 'error') {
+				<button
+					mat-stroked-button
+					type="button"
+					class="tw-text-foreground-text"
+					matTooltip="Restore The Saved File"
+					(click)="discardRequested.emit()">
+					<mat-icon>undo</mat-icon>
+					Discard
+				</button>
+				<div [matTooltip]="retryTooltip()">
+					<button
+						mat-stroked-button
+						type="button"
+						[disabled]="conflicted()"
+						(click)="retryRequested.emit()">
+						<mat-icon>refresh</mat-icon>
+						Retry
+					</button>
+				</div>
 			}
 		</div>
 	</div>
-
-	<!-- Actions -->
-	<div class="tw-flex tw-items-center tw-gap-2">
-		<div
-			[matTooltip]="
-				hasUnsavedChanges()
-					? 'Save changes before downloading.'
-					: 'Download is unavailable: missing artifact context.'
-			"
-			[matTooltipDisabled]="canDownload()">
-			<button
-				mat-button
-				type="button"
-				class="tw-rounded tw-bg-osee-neutral-35 tw-px-3 tw-py-2 tw-text-osee-neutral-100 hover:tw-bg-osee-neutral-50 disabled:tw-opacity-50"
-				[disabled]="!canDownload()"
-				matTooltip="Download This File"
-				matTooltipPosition="above"
-				(click)="onClickDownload()">
-				<mat-icon class="tw-mr-1">download</mat-icon>
-				Download
-			</button>
-		</div>
-
-		<div
-			matTooltip="Updates are disabled: artifact is not editable."
-			[matTooltipDisabled]="editable()">
-			<button
-				mat-button
-				type="button"
-				class="tw-rounded tw-bg-primary tw-px-3 tw-py-2 tw-text-background-background hover:tw-bg-osee-neutral-87 disabled:tw-opacity-50"
-				color="primary"
-				[disabled]="!editable()"
-				matTooltip="Update This File"
-				matTooltipPosition="above"
-				(click)="onClickOpenUpdate()">
-				<mat-icon class="tw-mr-1">upload</mat-icon>
-				Update
-			</button>
-		</div>
-	</div>
-</div>
+	@if (previewKind()) {
+		<osee-native-content-preview
+			[branchId]="branchId()"
+			[artifactId]="artifactId()"
+			[extension]="fileExtension()"
+			[fileName]="fullFileName()"
+			[revision]="nativeEditorAttributes().nativeContent.gammaId"
+			[pendingContent]="pendingContent()" />
+	}
+</fieldset>

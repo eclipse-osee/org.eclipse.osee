@@ -144,12 +144,23 @@ export function guessContentTypeFromExtension(
 	return EXT_TO_MIME[ext.toLowerCase()] || 'application/octet-stream';
 }
 
+/**
+ * Index of the dot that starts the extension, or -1 when there is none. A
+ * leading dot names a dotfile (`.gitignore`), not an extension.
+ */
+function getExtensionDotIndex(fileName: string): number {
+	const dot = fileName.lastIndexOf('.');
+	return dot > 0 ? dot : -1;
+}
+
 export function getFileNameWithoutExtension(fileName: string): string {
-	return fileName.split('.').slice(0, -1).join('.');
+	const dot = getExtensionDotIndex(fileName);
+	return dot === -1 ? fileName : fileName.slice(0, dot);
 }
 
 export function getFileExtension(fileName: string): string {
-	return fileName.split('.').pop() || '';
+	const dot = getExtensionDotIndex(fileName);
+	return dot === -1 ? '' : fileName.slice(dot + 1);
 }
 
 export function readFileAsBase64(
@@ -208,4 +219,25 @@ export function blobToBase64(blob: Blob): Observable<string> {
 			reader.readAsDataURL(blob);
 		})
 	);
+}
+
+/**
+ * Emits an object URL for the blob and revokes it on unsubscribe, so switching
+ * or destroying the consumer cannot leak it.
+ */
+export function createObjectUrl$(blob: Blob): Observable<string> {
+	return new Observable<string>((subscriber) => {
+		const url = URL.createObjectURL(blob);
+		subscriber.next(url);
+		return () => URL.revokeObjectURL(url);
+	});
+}
+
+/**
+ * Re-types a blob from its extension. Servers often return octet-stream,
+ * which breaks `<img>` rendering of SVG. Slicing shares the underlying bytes.
+ */
+export function retypeBlob(blob: Blob, extension?: string): Blob {
+	const type = guessContentTypeFromExtension(extension);
+	return type && blob.type !== type ? blob.slice(0, blob.size, type) : blob;
 }

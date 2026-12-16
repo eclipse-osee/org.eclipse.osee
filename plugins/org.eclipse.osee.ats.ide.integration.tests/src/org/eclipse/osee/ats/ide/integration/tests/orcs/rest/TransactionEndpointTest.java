@@ -22,10 +22,12 @@ import java.io.File;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.Collection;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.Stack;
 import javax.ws.rs.client.Entity;
@@ -869,6 +871,74 @@ public class TransactionEndpointTest {
       assertTrue(txsRestored > 0);
 
       ArtifactCache.deCache(testArt);
+   }
+
+   /**
+    * The web client adds Native Content through modifyArtifacts.addAttributes with a base64 value, the same encoding
+    * setAttributes uses. The stored bytes must be the decoded file, not the base64 text.
+    */
+   @Test
+   public void testAddInputStreamAttributeDecodesBase64() throws Exception {
+      // Non-ASCII bytes (PNG signature) so a stored-as-text bug cannot pass by accident.
+      byte[] content = new byte[] {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, (byte) 0xFF, 0x00};
+      ObjectMapper mapper = new ObjectMapper();
+      BranchId branch = DemoBranches.SAW_PL_Working_Branch;
+
+      JsonNode created = postTransaction(mapper.writeValueAsString(Map.of( //
+         "branch", branch.getIdString(), //
+         "txComment", "Create image for addAttributes stream test", //
+         "createArtifacts", List.of(Map.of( //
+            "typeId", CoreArtifactTypes.Image.getIdString(), //
+            "name", "Add Stream Attribute Test")))));
+      ArtifactId artId = ArtifactId.valueOf(created.get("results").get("ids").get(0).asLong());
+      TransactionToken createTx = transactionOf(created);
+      TransactionToken addTx = null;
+      try {
+         JsonNode added = postTransaction(mapper.writeValueAsString(Map.of( //
+            "branch", branch.getIdString(), //
+            "txComment", "Add native content via addAttributes", //
+            "modifyArtifacts", List.of(Map.of( //
+               "id", artId.getIdString(), //
+               "addAttributes", List.of(Map.of( //
+                  "typeId", CoreAttributeTypes.NativeContent.getIdString(), //
+                  "value", Base64.getEncoder().encodeToString(content))))))));
+         addTx = transactionOf(added);
+
+         try (Response response = jaxRsApi.newTarget(String.format("orcs/branch/%s/artifact/%s/attribute/type/%s",
+            // The endpoint declares text/html and sets the file's type at runtime, so accept anything like the
+            // web client does.
+            branch.getIdString(), artId.getIdString(), CoreAttributeTypes.NativeContent.getIdString())).request(
+               MediaType.WILDCARD).get()) {
+            assertEquals(Family.SUCCESSFUL, response.getStatusInfo().getFamily());
+            Assert.assertArrayEquals(content, response.readEntity(byte[].class));
+         }
+      } finally {
+         // Purge newest first; nested so a failed step never skips the later ones.
+         try {
+            if (addTx != null) {
+               purge(addTx);
+            }
+         } finally {
+            try {
+               purge(createTx);
+            } finally {
+               purgeArts(Arrays.asList(artId.getId()));
+            }
+         }
+      }
+   }
+
+   private JsonNode postTransaction(String json) throws Exception {
+      try (Response response =
+         jaxRsApi.newTarget("orcs/txs").request(MediaType.APPLICATION_JSON).post(Entity.json(json))) {
+         assertEquals(Family.SUCCESSFUL, response.getStatusInfo().getFamily());
+         return jaxRsApi.readTree(Lib.inputStreamToString((InputStream) response.getEntity()));
+      }
+   }
+
+   private TransactionToken transactionOf(JsonNode txResult) {
+      return TransactionToken.valueOf(TransactionId.valueOf(txResult.get("tx").get("id").asLong()),
+         BranchId.valueOf(txResult.get("tx").get("branchId").asLong()));
    }
 
    private void deleteColdStorageArchives() {

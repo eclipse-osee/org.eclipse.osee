@@ -737,7 +737,7 @@ public class TransactionBuilderDataFactory {
                ArrayList<GammaId> gammas = new ArrayList<>();
                for (JsonNode attrValue : value) {
                   if (attributeType.isInputStream()) {
-                     streams.add(decodeInputStream(attrValue));
+                     streams.add(decodeInputStream(attributeType, attrValue));
                   } else {
                      values.add(attrValue.asText());
                   }
@@ -765,21 +765,22 @@ public class TransactionBuilderDataFactory {
                }
             } else if (hasAttrId && hasGamma && attributeType.isInputStream()) {
                tx.setAttributeById(artifact, AttributeId.valueOf(attribute.get("id").asText()),
-                  decodeInputStream(value), getGamma(attribute));
+                  decodeInputStream(attributeType, value), getGamma(attribute));
             } else if (hasAttrId && hasGamma) {
                tx.setAttributeById(artifact, AttributeId.valueOf(attribute.get("id").asText()), value.asText(),
                   getGamma(attribute));
             } else if (hasAttrId && attributeType.isInputStream()) {
                tx.setAttributeById(artifact, AttributeId.valueOf(attribute.get("id").asText()),
-                  decodeInputStream(value));
+                  decodeInputStream(attributeType, value));
             } else if (hasAttrId) {
                tx.setAttributeById(artifact, AttributeId.valueOf(attribute.get("id").asText()), value.asText());
             } else if (hasGamma && attributeType.isInputStream()) {
-               tx.setSoleAttributeFromStream(artifact, attributeType, decodeInputStream(value), getGamma(attribute));
+               tx.setSoleAttributeFromStream(artifact, attributeType, decodeInputStream(attributeType, value),
+                  getGamma(attribute));
             } else if (hasGamma) {
                tx.setSoleAttributeFromString(artifact, attributeType, value.asText(), getGamma(attribute));
             } else if (attributeType.isInputStream()) {
-               tx.setSoleAttributeFromStream(artifact, attributeType, decodeInputStream(value));
+               tx.setSoleAttributeFromStream(artifact, attributeType, decodeInputStream(attributeType, value));
             } else {
                tx.setSoleAttributeFromString(artifact, attributeType, value.asText());
             }
@@ -787,9 +788,13 @@ public class TransactionBuilderDataFactory {
       }
    }
 
-   private ByteArrayInputStream decodeInputStream(JsonNode attrValue) {
+   private ByteArrayInputStream decodeInputStream(AttributeTypeGeneric<?> attributeType, JsonNode attrValue) {
       Decoder decoder = Base64.getDecoder();
-      return new ByteArrayInputStream(decoder.decode(attrValue.asText()));
+      try {
+         return new ByteArrayInputStream(decoder.decode(attrValue.asText()));
+      } catch (IllegalArgumentException ex) {
+         throw new OseeArgumentException(ex, "Value for attribute type [%s] is not valid base64", attributeType);
+      }
    }
 
    private GammaId getGamma(JsonNode attribute) {
@@ -803,25 +808,38 @@ public class TransactionBuilderDataFactory {
             AttributeTypeGeneric<?> attributeType = getAttributeType(attribute);
             JsonNode value = attribute.get("value");
             //Check if attribute ID is included in JSON
-            if (attribute.has("id") && AttributeId.valueOf(attribute.get("id").asText()).isValid()) {
-               AttributeId attrId = AttributeId.valueOf(attribute.get("id").asText());
-               if (value.isArray()) {
-                  for (JsonNode attrValue : value) {
-                     tx.createAttributeFromString(artifact, attributeType, attrValue.asText(), attrId);
-                  }
-               } else {
-                  tx.createAttributeFromString(artifact, attributeType, value.asText(), attrId);
+            AttributeId attrId = attribute.has("id") ? AttributeId.valueOf(attribute.get("id").asText()) : null;
+            if (attrId != null && !attrId.isValid()) {
+               attrId = null;
+            }
+            if (value.isArray()) {
+               for (JsonNode attrValue : value) {
+                  addAttribute(tx, artifact, attributeType, attrId, attrValue);
                }
             } else {
-               if (value.isArray()) {
-                  for (JsonNode attrValue : value) {
-                     tx.createAttributeFromString(artifact, attributeType, attrValue.asText());
-                  }
-               } else {
-                  tx.createAttributeFromString(artifact, attributeType, value.asText());
-               }
+               addAttribute(tx, artifact, attributeType, attrId, value);
             }
          }
+      }
+   }
+
+   /**
+    * Input stream values arrive base64 encoded, as in setAttributes ({@link #readAttributes}), so they are decoded here
+    * too; storing them from string would persist the base64 text instead of the file's bytes.
+    */
+   private void addAttribute(TransactionBuilder tx, ArtifactToken artifact, AttributeTypeGeneric<?> attributeType,
+      AttributeId attrId, JsonNode value) {
+      if (attributeType.isInputStream()) {
+         InputStream stream = decodeInputStream(attributeType, value);
+         if (attrId == null) {
+            tx.createAttribute(artifact, attributeType, stream);
+         } else {
+            tx.createAttribute(artifact, attributeType, attrId, stream);
+         }
+      } else if (attrId == null) {
+         tx.createAttributeFromString(artifact, attributeType, value.asText());
+      } else {
+         tx.createAttributeFromString(artifact, attributeType, value.asText(), attrId);
       }
    }
 

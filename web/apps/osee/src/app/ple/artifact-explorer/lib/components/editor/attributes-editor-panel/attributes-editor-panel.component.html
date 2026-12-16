@@ -13,23 +13,28 @@
 <div class="tw-flex tw-flex-col tw-gap-4 tw-px-4 tw-pb-2 tw-pt-4">
 	<!--Native Content Editor (shown when artifact has native content)-->
 	@if (nativeEditorAttrs(); as nativeAttrs) {
-		<div class="tw-py-2">
+		<div class="tw-flex tw-min-w-0 tw-items-center tw-gap-1">
 			<osee-native-content-editor
+				class="tw-min-w-0 tw-flex-1"
 				[nativeEditorAttributes]="nativeAttrs"
 				[editable]="editable()"
 				[branchId]="tab().branchId"
 				[artifactId]="tab().artifact.id"
-				[hasUnsavedChanges]="hasUnsavedNativeChanges()"
-				[pendingName]="pendingNativeName()"
-				[pendingExtension]="pendingNativeExtension()"
-				(updatedAttributes)="handleNativeContentChanges($event)" />
-			@if (hasUnsavedNativeChanges()) {
-				<button
-					mat-icon-button
-					matTooltip="Save native content changes"
-					(click)="saveNativeContent()">
-					<mat-icon>save</mat-icon>
-				</button>
+				[hasUnsavedChanges]="pendingNative().hasChanges"
+				[pendingName]="pendingNative().name"
+				[pendingExtension]="pendingNative().extension"
+				[pendingContent]="pendingNative().content"
+				[saveStatus]="nativeSaveStatus()"
+				[conflicted]="remoteChangeWhileDirty()"
+				(updatedAttributes)="handleNativeContentChanges($event)"
+				(retryRequested)="saveNativeContent()"
+				(discardRequested)="clearPendingNativeContent()" />
+			@if (deleteMode()) {
+				<osee-attribute-delete-button
+					[deletable]="isDeletable(nativeAttrs.nativeContent)"
+					ariaLabel="Delete file"
+					disabledReason="Required attribute cannot be deleted."
+					(delete)="deleteNativeContent(nativeAttrs)" />
 			}
 		</div>
 	}

@@ -244,6 +244,20 @@ test.describe('Attribute Add/Delete and Grouping', () => {
 			});
 			await expect(nameBtn).toBeVisible({ timeout: 5000 });
 			await expect(nameBtn).toBeDisabled();
+
+			// Grouped instances' delete buttons share the single fields' column.
+			const groupDelete = page
+				.locator('osee-attribute-group')
+				.first()
+				// Enabled ("Delete attribute instance") or at-minimum ("Cannot delete attribute").
+				.getByRole('button', { name: /delete attribute/i })
+				.first();
+			await expect(groupDelete).toBeVisible();
+			const [nameBox, groupBox] = await Promise.all([
+				nameBtn.boundingBox(),
+				groupDelete.boundingBox(),
+			]);
+			expect(Math.abs(nameBox!.x - groupBox!.x)).toBeLessThanOrEqual(1);
 		});
 
 		await test.step('Delete mode: delete an attribute instance', async () => {

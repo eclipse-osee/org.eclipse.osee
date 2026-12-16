@@ -42,7 +42,7 @@ ArtifactEditorComponent (artifact-editor)
 └── AttributesEditorPanelComponent (attributes-editor-panel)
     ├── Reads from parent's artifactResource (input)
     ├── Conflict detection (state owned here; warning rendered in the editor toolbar)
-    ├── Native content editor (conditional)
+    ├── Native content editor + inline image preview (conditional)
     ├── Name attribute (always first)
     ├── Applicability dropdown (PLE branches only)
     └── Grouped attributes (via groupedAttrs computed)
@@ -135,9 +135,52 @@ editor per instance:
 - Sort order: `typeId` then `id`
 - Per-instance delete uses the shared `osee-attribute-delete-button` (shown in
   delete mode); `isDeletable` delegates to the shared multiplicity rule.
+- **Delete-button alignment**: in delete mode the group leaves a delete-button column outside its box, sized by a hidden placeholder `osee-attribute-delete-button`. Each row pins its button into that column (`absolute left-full ml-[13px]`: box `p-2` + border + row `gap-1`), so group and single-field delete buttons share one column. If `AttributeFieldGroupComponent`'s padding changes, update the 13px.
 - **Collapse behavior**: Groups with more than 5 instances show only the first 5, with a "Show N more..." link to expand. "Show less" collapses back.
 - The component encapsulates its own expand/collapse state and emits
   `deleteAttribute` events to the parent panel.
+
+## Native content editor and preview
+
+`osee-native-content-editor` (`shared/components/attributes-editor/native-content-editor/`) renders an artifact's Name + Extension + Native Content (Input Stream) as one control. It is a `<fieldset>` whose `<legend>` is the attribute name ("Native Content"), so the group is labelled for users and assistive tech (`getByRole('group', { name: 'Native Content' })`).
+
+- **Header:** icon, full file name (`name.ext`), status text, then Download / Update actions.
+- **Auto-save (attributes panel):** like the other persisted editors, choosing a file in the Update dialog saves immediately. The panel binds `[saveStatus]` (`NativeContentSaveStatus`: `'saving' | 'error' | null`). While saving, the editor shows "Saving…" and disables Update and Download. On error it shows "Save failed." with Retry (`retryRequested`) and Discard (`discardRequested`).
+- **Pending state is cleared by the reload, not by the transaction.** `pendingNativeChanges` and `nativeSaveStatus` are `linkedSignal`s keyed on `nativeRevision` (the name + extension + native content gammas). They reset only when the saved artifact reloads with new gammas, so the editor keeps showing the new file instead of flashing the old one. This relies on the artifact editor reloading after a successful local commit.
+- **Dirty + conflict handling (same contract as the persisted editors):**
+  - While `nativeSaveStatus` is `'saving'` or `'error'`, the panel publishes `${artifactId}-${nativeContent.id}` to `EditorDirtyService` (`_publishNativeDirty` effect, cleaned on destroy). Tab close then awaits or prompts, unload prompts, and a remote change flags a conflict instead of reloading over the file.
+  - While `remoteChangeWhileDirty()`, the editor gets `[conflicted]="true"`. Update and Retry are disabled with a tooltip, and `saveNativeContent` refuses to write.
+  - Resolve (`clearLocalState`) and Discard & Refresh (`dismissAndRefresh`) also call `clearPendingNativeContent()`. A failed upload is binary, so it is not a resolution-dialog candidate; reconciling drops it in favor of the server's file.
+- **Delete mode:** the editor sits in a `flex gap-1` row like single fields, with `osee-attribute-delete-button` (`ariaLabel="Delete file"`). `deleteNativeContent` deletes Native Content plus the Extension (if deletable), since an orphaned Extension is hidden. It obeys `isDeletable` and the conflict block.
+- **Stream values are base64 on every transaction path.** `TransactionBuilderDataFactory` decodes Input Stream values for `createArtifacts`/`setAttributes` (`readAttributes`) and for `addAttributes` (`addAttribute`). `addAttributes` used to store the base64 text, so a file added through it rendered "Preview unavailable" and downloaded as text. Files added before that fix stay corrupt until re-uploaded with Update. Regression test: `TransactionEndpointTest.testAddInputStreamAttributeDecodesBase64`.
+- **Adding:** the panel's add dialog never lists Extension, which is set from the file and never rendered on its own. Choosing Native Content opens the Update File dialog (`pickNativeContentFile`) and adds the file plus its Extension (`getExtensionChange`) in one transaction. It never adds an empty Native Content. Both helpers live in `pick-native-content-file.ts` and are shared with the editor's Update flow.
+- **Styling:** the fieldset border and legend match `osee-attribute-field-group` (`tw-border-osee-neutral-50 dark:tw-border-osee-neutral-60`, legend `tw-text-xs tw-font-medium`). It uses `tw-pb-2` because the legend's lower half already sits 8px above the content.
+- **Form consumers:** the shared `osee-attributes-editor` passes no `saveStatus`. Its parent form saves later, so pending changes read "Unsaved changes" and Download stays disabled until then.
+- **Pending state:** built with `summarizeNativeChanges(changes)` (name, extension, base64 content, `hasChanges`). Bind its fields to `pendingName` / `pendingExtension` / `pendingContent` / `hasUnsavedChanges`.
+- **File dialog modes** (`UpdateNativeContentDialogData.mode`, chosen via `pickNativeContentFile(dialog, { mode, ... })`):
+  - **`add`** (Add Attribute → Native Content): "Add File", explains that the attribute stores a file on the artifact and that the extension is saved with it, "Add File" button, no current file.
+  - **`update`** (editor's Update button): "Update File", shows the current file and explains that the artifact takes the new file's name and extension, "Update" button.
+  - Both show the maximum size.
+- **The file dialog** (`UpdateNativeContentDialogComponent`, `@osee/shared/dialogs`) previews a chosen image before confirming (`isSupportedImageFile`, object URL via `createObjectUrl$`, revoked on change and close). Non-images show a file icon and name.
+
+### Inline preview (`osee-native-content-preview`)
+
+Shown by the editor whenever the file's extension has a preview kind. Images preview by default.
+
+- **Kinds are a registry**, `native-content-preview-kind.ts` (`PREVIEW_KINDS`). Image extensions come from `SUPPORTED_IMAGE_EXTENSIONS`. To preview another type, add a kind there and a `@case` in the preview template.
+- **Source:** the stored content comes from `NativeContentDownloadService.createNativeContentResource` (`httpResource.blob`). An unsaved upload (`pendingContent`) is displayed over it. The request must **not** depend on `pendingContent`. Toggling it cancelled in-flight downloads, which CXF logs server-side as `SEVERE: Problem with writing the data, class ...Lib$1, ContentType: application/octet-stream`.
+- **Refresh:** the `revision` input (the native content attribute's `gammaId`) is read inside the request, so a saved change refetches.
+- **No flash on save:** `httpResource` drops its value while it reloads, and a save clears the pending upload in the same update. So the displayed blob is a `linkedSignal` that keeps the current image while the same artifact reloads. The skeleton shows only on a first load. Off-reload, a blob is reused only if it came from the same source; a stored-file blob is never reused for a pending upload, so Discard returns to the stored file.
+- **Blob handling:** the blob is re-typed from the extension (`retypeBlob`) because the server may return octet-stream, which breaks SVG in `<img>`. Object URLs come from `createObjectUrl$`, which revokes on switch and destroy.
+- **States:** loading skeleton, error with retry, empty content, undecodable image. The caption shows pixel dimensions and size (`BytesPipe`). The inline image never zooms in place: in a narrow panel that clips. Its button is "Open Image Viewer" (not "full size": the viewer opens fitted).
+- **Dialog-structure exception:** the viewer is a lightbox, not a form, so it deliberately skips `mat-dialog-content` / `mat-dialog-actions` and the Cancel/Submit buttons. It uses a fixed-height column (`tw-h-[95vh]`, matching `NATIVE_IMAGE_VIEWER_DIALOG_CONFIG`; the dialog host has no height for `h-full` to resolve against), a Close icon button in the title row, and floating zoom controls.
+- **Image viewer:** clicking the image opens `NativeImageViewerDialogComponent` (`NATIVE_IMAGE_VIEWER_DIALOG_CONFIG`: 95vw × 95vh, `tw-backdrop-blur-sm` backdrop). It opens fitted (never upscaled past 100%; fit tracks viewport resizes). A floating pill in the image area's bottom-right holds zoom level menu (Fit, 50–400%) / zoom out / logarithmic `mat-slider` (10%–800%, `aria-valuetext` = percent) / zoom in / Fit To Screen. The pill is a sibling of the viewport, so input on it never pans or zooms. The slider is styled with `--mat-slider-*` tokens using OSEE variables. It must stay `[step]="0"` (continuous): with any step, Material eases the handle to each snapped value with an 80ms transition instead of following the pointer, so it lags the cursor. `SLIDER_MAX` is 1000 because the native input still steps by 1. `mat.slider-*` is included in `styles.sass` (it was missing, which rendered every `mat-slider` as a black bar with a square handle). The mouse wheel and trackpad pinch zoom at the cursor (deltas normalized for line/page `deltaMode`; horizontal-only wheel still scrolls). Drag (or arrow keys) pans when the image overflows. The viewport hides its scrollbars (`[scrollbar-width:none]`, `[&::-webkit-scrollbar]:tw-hidden`) but stays scrollable: a draggable scrollbar inside a drag-to-pan surface moves the opposite way. and double-click toggles fit ↔ 100% at the cursor. Keys: `+`/`=`, `-`, `0` (fit), `1` (100%), Esc.
+  - **How keys are read:** from a `keydown` listener on the viewer's own element, with `autoFocus: '[role="region"]'` so the image area starts focused. Don't use `MatDialogRef.keydownEvents()`. The CDK sends overlay keydowns only to the topmost overlay with listeners, and an attached `matTooltip` overlay is one, so shortcuts died whenever a tooltip showed.
+  - **Slider value text:** its `aria-valuetext` comes from `mat-slider`'s `[displayWith]`. Material's thumb overrides a direct `aria-valuetext` binding. Zoom math lives in pure functions in `image-zoom.ts`. The image is sized with explicit px from `natural × scale`, so fit and zoom share one code path. It gets the Blob, not a URL, and creates its own object URL, so it outlives the opener and needs no refetch. A new browser tab was rejected: the REST endpoint needs the app's auth headers, and a blob URL tab breaks once revoked.
+
+Tests: `native-content-editor.e2e-spec.ts` (Playwright), plus specs beside the editor, preview, preview-kind registry, and `fileUtils`. The e2e spec has two suites:
+- **Native Content Editor:** read-only and parallel, against the demo SAWTSR image.
+- **Native Content Editor file lifecycle:** serial, on its own API-created branch and Image artifact. It covers add → replace → fail/discard/retry → delete, alternating the 1×1 and 2×2 `NativeFileTest.png` fixtures so every save is a real change.
 
 ## Key signals and computeds
 

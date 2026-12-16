@@ -18,15 +18,13 @@ import {
 	effect,
 	inject,
 	input,
+	linkedSignal,
 	signal,
 	untracked,
 } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { MatIconButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
-import { MatIcon } from '@angular/material/icon';
-import { MatTooltip } from '@angular/material/tooltip';
 import { HttpResourceRef } from '@angular/common/http';
 import { artifactTab } from '../../../types/artifact-explorer';
 import { ArtifactExplorerHttpService } from '../../../services/artifact-explorer-http.service';
@@ -52,9 +50,16 @@ import {
 	NameAttribute,
 	ExtensionAttribute,
 	NativeContentAttribute,
+	NativeContentSaveStatus,
+	summarizeNativeChanges,
 } from '../../../../../../shared/components/attributes-editor/native-content-editor/native-content-editor.component';
+import {
+	getExtensionChange,
+	pickNativeContentFile,
+} from '../../../../../../shared/components/attributes-editor/native-content-editor/pick-native-content-file';
+import { getFileExtension } from '@osee/shared/utils';
 import { CurrentTransactionService } from '@osee/transactions/services';
-import { map, skip, take } from 'rxjs';
+import { defaultIfEmpty, map, skip, take } from 'rxjs';
 import {
 	AddAttributeDialogComponent,
 	addAttributeDialogData,
@@ -73,9 +78,6 @@ import {
 	selector: 'osee-attributes-editor-panel',
 	imports: [
 		FormsModule,
-		MatIcon,
-		MatIconButton,
-		MatTooltip,
 		PersistedApplicabilityDropdownComponent,
 		FormDirective,
 		PersistedArtifactAttributeEditorComponent,
@@ -213,6 +215,7 @@ export class AttributesEditorPanelComponent {
 		this.dirtyService.clearAll();
 		this.pendingValuesService.clear();
 		this.stagedAttributeService.clear();
+		this.clearPendingNativeContent();
 		this.remoteChangeWhileDirty.set(false);
 		this.artifactResource().reload();
 	}
@@ -284,6 +287,9 @@ export class AttributesEditorPanelComponent {
 				this.dirtyService.clearAll();
 				this.pendingValuesService.clear();
 				this.stagedAttributeService.clear();
+				// A failed file upload is not a dialog candidate (binary content);
+				// resolving reconciles to the server's file.
+				this.clearPendingNativeContent();
 				this.remoteChangeWhileDirty.set(false);
 			},
 			onError: (message) => (this.uiService.ErrorText = message),
@@ -463,36 +469,94 @@ export class AttributesEditorPanelComponent {
 		}
 	);
 
-	protected readonly pendingNativeName = signal<string | null>(null);
-	protected readonly pendingNativeExtension = signal<string | null>(null);
-	protected readonly hasUnsavedNativeChanges = signal<boolean>(false);
-	private nativeContentChanges: attribute<string, ATTRIBUTETYPEID>[] = [];
+	/** Changes whenever any stored file attribute changes (e.g. after a save reloads). */
+	private readonly nativeRevision = computed(() => {
+		const attrs = this.nativeEditorAttrs();
+		return attrs
+			? `${attrs.name.gammaId}|${attrs.extension?.gammaId ?? ''}|${attrs.nativeContent.gammaId}`
+			: '';
+	});
 
+	// Pending changes and save status stay until the saved revision arrives, so
+	// the editor keeps showing the new file instead of flashing the old one
+	// between the transaction finishing and the artifact reloading.
+	private readonly pendingNativeChanges = linkedSignal<
+		string,
+		attribute<string, ATTRIBUTETYPEID>[]
+	>({ source: this.nativeRevision, computation: () => [] });
+	protected readonly nativeSaveStatus = linkedSignal<
+		string,
+		NativeContentSaveStatus
+	>({ source: this.nativeRevision, computation: () => null });
+	protected readonly pendingNative = computed(() =>
+		summarizeNativeChanges(this.pendingNativeChanges())
+	);
+
+	/** Native content auto-saves as soon as a replacement file is chosen. */
 	protected handleNativeContentChanges(
 		changes: attribute<string, ATTRIBUTETYPEID>[]
 	) {
-		this.nativeContentChanges = changes;
+		this.pendingNativeChanges.set(changes);
+		this.saveNativeContent();
+	}
 
-		const nameChange = changes.find(
-			(a) => a.typeId === BASEATTRIBUTETYPEIDENUM.NAME
-		);
-		const extChange = changes.find(
-			(a) => a.typeId === ATTRIBUTETYPEIDENUM.EXTENSION
-		);
+	/** Same `${artifactId}-${attributeId}` key format the persisted editors use. */
+	private readonly nativeDirtyKey = computed(() => {
+		const attrs = this.nativeEditorAttrs();
+		return attrs ? `${this.artifactId()}-${attrs.nativeContent.id}` : null;
+	});
+	private publishedNativeDirtyKey: string | null = null;
 
-		this.pendingNativeName.set(nameChange?.value ?? null);
-		this.pendingNativeExtension.set(extChange?.value ?? null);
-		this.hasUnsavedNativeChanges.set(changes.length > 0);
+	/**
+	 * A file that is saving, or failed to save, is an unsaved edit like any other
+	 * field: publishing it to the dirty service makes tab close await or prompt,
+	 * browser unload prompt, and a remote change flag a conflict instead of
+	 * reloading over it.
+	 */
+	private readonly _publishNativeDirty = effect(() => {
+		const key = this.nativeDirtyKey();
+		const dirty = this.nativeSaveStatus() !== null;
+		untracked(() => {
+			if (
+				this.publishedNativeDirtyKey &&
+				this.publishedNativeDirtyKey !== key
+			) {
+				this.dirtyService.markClean(this.publishedNativeDirtyKey);
+			}
+			this.publishedNativeDirtyKey = key;
+			if (!key) return;
+			if (dirty) {
+				this.dirtyService.markDirty(key);
+			} else {
+				this.dirtyService.markClean(key);
+			}
+		});
+	});
+	private readonly _cleanNativeDirtyOnDestroy = inject(DestroyRef).onDestroy(
+		() => {
+			if (this.publishedNativeDirtyKey) {
+				this.dirtyService.markClean(this.publishedNativeDirtyKey);
+			}
+		}
+	);
+
+	protected clearPendingNativeContent() {
+		this.pendingNativeChanges.set([]);
+		this.nativeSaveStatus.set(null);
 	}
 
 	protected saveNativeContent() {
-		if (this.nativeContentChanges.length === 0) return;
+		const changes = this.pendingNativeChanges();
+		if (changes.length === 0) return;
+		// Like the other editors, never write over an unresolved conflict.
+		if (this.remoteChangeWhileDirty()) return;
+		this.nativeSaveStatus.set('saving');
 
 		// Build a single modifyArtifact call with all changes
-		const setAttrs = this.nativeContentChanges.filter(
+		const setAttrs = changes.filter(
 			(a) => !(a.id === '-1' && a.gammaId === '-1')
 		);
-		const addAttrs = this.nativeContentChanges.filter(
+		const addAttrs = changes.filter(
 			(a) => a.id === '-1' && a.gammaId === '-1'
 		);
 
@@ -507,16 +571,20 @@ export class AttributesEditorPanelComponent {
 				}
 			)
 			.pipe(take(1))
+			// On success, the reload's new revision resets pending + status.
 			.subscribe({
-				next: () => {
-					this.nativeContentChanges = [];
-					this.pendingNativeName.set(null);
-					this.pendingNativeExtension.set(null);
-					this.hasUnsavedNativeChanges.set(false);
+				next: (result) => {
+					// A stale gamma (changed by someone else) is rejected without an
+					// error or a reload, so fetch the latest file; its new revision
+					// replaces this upload.
+					if ((result.failedGammas?.length ?? 0) > 0) {
+						this.nativeSaveStatus.set('error');
+						this.uiService.ErrorText =
+							'The file was changed by someone else, so yours was not saved. Showing the latest version.';
+						this.artifactResource().reload();
+					}
 				},
-				error: () => {
-					// Leave hasUnsavedNativeChanges as true so the user knows the save failed
-				},
+				error: () => this.nativeSaveStatus.set('error'),
 			});
 	}
 
@@ -552,7 +620,11 @@ export class AttributesEditorPanelComponent {
 			.pipe(take(1))
 			.subscribe((allTypes) => {
 				const dialogData: addAttributeDialogData = {
-					allAttributeTypes: allTypes,
+					// Extension is set from the file (adding Native Content picks one),
+					// and the panel never renders it as its own field.
+					allAttributeTypes: allTypes.filter(
+						(type) => type.typeId !== ATTRIBUTETYPEIDENUM.EXTENSION
+					),
 					existingAttributes: this.attributes(),
 				};
 				const dialogRef = this.dialog.open(
@@ -580,7 +652,11 @@ export class AttributesEditorPanelComponent {
 	 * Adds new attribute instances via the transaction service.
 	 * Creates new attributes with default empty values for the selected types.
 	 */
-	private addAttributes(types: attribute<string, ATTRIBUTETYPEID>[]) {
+	private addAttributes(selectedTypes: attribute<string, ATTRIBUTETYPEID>[]) {
+		const nativeType = selectedTypes.find(
+			(type) => type.typeId === ATTRIBUTETYPEIDENUM.NATIVE_CONTENT
+		);
+		const types = selectedTypes.filter((type) => type !== nativeType);
 		const newAttrs: attribute<string, ATTRIBUTETYPEID>[] = types.map(
 			(type) => ({
 				id: '-1' as const,
@@ -600,16 +676,34 @@ export class AttributesEditorPanelComponent {
 		// conflict state. Stage them locally instead (amber ring, editable in place),
 		// to be reconciled and applied through the resolution dialog.
 		if (this.remoteChangeWhileDirty()) {
+			// A file is binary content the resolution dialog can't reconcile.
+			if (nativeType) {
+				this.uiService.ErrorText =
+					'Resolve the pending conflict before adding a file.';
+			}
 			this.stageAttributes(newAttrs);
 			return;
 		}
 
+		if (nativeType) {
+			this.addNativeContentFromFile(nativeType, newAttrs);
+		} else if (newAttrs.length > 0) {
+			this.commitAddedAttributes({ add: newAttrs });
+		}
+	}
+
+	/** One transaction for everything chosen in a single add, so writes never race. */
+	private commitAddedAttributes(config: {
+		add: attribute<string, ATTRIBUTETYPEID>[];
+		set?: attribute<string, ATTRIBUTETYPEID>[];
+	}) {
+		const count = config.add.length + (config.set?.length ?? 0);
 		this.currentTxService
 			.modifyArtifactAndMutate(
-				`Adding attribute${newAttrs.length > 1 ? 's' : ''} to artifact`,
+				`Adding attribute${count > 1 ? 's' : ''} to artifact`,
 				this.artifactId(),
 				this.applicability(),
-				{ add: newAttrs }
+				config
 			)
 			.pipe(take(1))
 			.subscribe({
@@ -673,6 +767,87 @@ export class AttributesEditorPanelComponent {
 		}
 
 		this.deleteAttributes([attr]);
+	}
+
+	/**
+	 * Deletes the file: its Native Content plus the Extension, which only
+	 * describes that content and would otherwise linger hidden.
+	 */
+	protected deleteNativeContent(attrs: NativeEditorAttributes) {
+		if (!this.isDeletable(attrs.nativeContent)) {
+			this.uiService.ErrorText =
+				'Cannot delete: this artifact type requires its file.';
+			return;
+		}
+		if (this.remoteChangeWhileDirty()) {
+			this.uiService.ErrorText =
+				'Resolve the pending conflict before deleting the file.';
+			return;
+		}
+		const extension =
+			attrs.extension && this.isDeletable(attrs.extension)
+				? [attrs.extension]
+				: [];
+		this.deleteAttributes([attrs.nativeContent, ...extension]);
+	}
+
+	/**
+	 * Adding Native Content means adding a file, so it opens the file picker
+	 * instead of creating an empty attribute. The file, its Extension and the
+	 * other attributes chosen in the same add go in one transaction. Cancelling
+	 * the picker still adds the others.
+	 */
+	private addNativeContentFromFile(
+		nativeType: attribute<string, ATTRIBUTETYPEID>,
+		otherNewAttrs: attribute<string, ATTRIBUTETYPEID>[]
+	) {
+		const extension = this.attributes().find(
+			(a) => a.typeId === ATTRIBUTETYPEIDENUM.EXTENSION
+		);
+		pickNativeContentFile(this.dialog, {
+			mode: 'add',
+			attributeName: nativeType.name,
+		})
+			.pipe(defaultIfEmpty(null), take(1))
+			.subscribe({
+				next: (picked) => {
+					if (!picked) {
+						if (otherNewAttrs.length > 0) {
+							this.commitAddedAttributes({ add: otherNewAttrs });
+						}
+						return;
+					}
+					const nativeContent: attribute<string, ATTRIBUTETYPEID> = {
+						id: '-1',
+						gammaId: '-1',
+						typeId: nativeType.typeId,
+						name: nativeType.name,
+						storeType: nativeType.storeType,
+						multiplicity: nativeType.multiplicity,
+						value: picked.binaryContent,
+					};
+					const extensionChange = getExtensionChange(
+						extension,
+						getFileExtension(picked.file.name)
+					);
+					const extensionIsNew = extensionChange?.id === '-1';
+					this.commitAddedAttributes({
+						add: [
+							nativeContent,
+							...(extensionChange && extensionIsNew
+								? [extensionChange]
+								: []),
+							...otherNewAttrs,
+						],
+						...(extensionChange && !extensionIsNew
+							? { set: [extensionChange] }
+							: {}),
+					});
+				},
+				error: (err) => {
+					this.uiService.ErrorText = `Failed to read the file: ${err?.message ?? 'Unknown error'}`;
+				},
+			});
 	}
 
 	/**

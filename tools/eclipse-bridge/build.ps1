@@ -54,7 +54,10 @@ function Find-Jdk {
     foreach ($c in $candidates) {
         $javac = Join-Path $c "bin/javac$exe"
         if (-not (Test-Path $javac)) { continue }
-        $v = (& $javac -version 2>&1) -replace '^javac\s+', ''
+        # JAVA_TOOL_OPTIONS makes javac print a "Picked up ..." line first; read the version line only.
+        $versionLine = & $javac -version 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -match '^javac\s' } | Select-Object -First 1
+        if (-not $versionLine) { continue }
+        $v = $versionLine -replace '^javac\s+', ''
         if ([int]($v -split '\.')[0] -ge 21) { return $c }
     }
     throw 'No JDK 21+ found: checked the Eclipse install''s binary folder, JAVA_HOME and PATH'
