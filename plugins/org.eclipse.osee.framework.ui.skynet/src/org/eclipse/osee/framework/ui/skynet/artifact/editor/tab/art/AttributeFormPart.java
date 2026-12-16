@@ -282,7 +282,7 @@ public class AttributeFormPart extends AbstractFormPart implements XWidgetSwtRen
       widData.set(XOption.FILL_HORZ);
       AttributeTypeToken attributeType = widData.getAttributeType();
       if (attributeType.isValid()) {
-         if (attributeType.getDisplayHints().stream().anyMatch(DisplayHint::isReadonly)) {
+         if (isReadOnlyHint(attributeType)) {
             widData.set(XOption.READ);
          }
          ArtifactTypeToken artType = widData.getArtifactType();
@@ -318,6 +318,19 @@ public class AttributeFormPart extends AbstractFormPart implements XWidgetSwtRen
          OseeLog.log(Activator.class, Level.SEVERE, ex);
          return false;
       }
+   }
+
+   /**
+    * DisplayHint.Read means read-only unless OSEE Admin; other read-only hints (e.g. user id attributes) stay read-only
+    * for everyone since their stored values are not meant to be hand-edited.
+    */
+   private static boolean isReadOnlyHint(AttributeTypeToken attributeType) {
+      for (DisplayHint hint : attributeType.getDisplayHints()) {
+         if (hint.isReadonly() && (!hint.equals(DisplayHint.Read) || !ServiceUtil.accessControlService().isOseeAdmin())) {
+            return true;
+         }
+      }
+      return false;
    }
 
    private Composite createWidget(Composite parent, Artifact artifact, AttributeTypeToken attributeType,
@@ -372,7 +385,7 @@ public class AttributeFormPart extends AbstractFormPart implements XWidgetSwtRen
 
       // Delete (X) button on right — only if editable, not readonly, and not EXACTLY_ONE
       Multiplicity mult = artifact.getArtifactType().getMultiplicity(attributeType);
-      boolean isReadOnly = attributeType.getDisplayHints().stream().anyMatch(DisplayHint::isReadonly);
+      boolean isReadOnly = isReadOnlyHint(attributeType);
       boolean canDelete = isEditable && !isReadOnly && !mult.is(Multiplicity.EXACTLY_ONE);
       if (canDelete) {
          Label deleteLabel = toolkit.createLabel(rowComp, "  X  ");

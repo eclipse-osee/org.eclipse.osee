@@ -19,6 +19,7 @@ import java.util.Date;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map.Entry;
+import java.util.logging.Level;
 import org.eclipse.osee.ats.api.AtsApi;
 import org.eclipse.osee.ats.api.IAtsObject;
 import org.eclipse.osee.ats.api.IAtsWorkItem;
@@ -57,6 +58,7 @@ import org.eclipse.osee.framework.core.data.ArtifactTypeToken;
 import org.eclipse.osee.framework.core.data.AttributeTypeToken;
 import org.eclipse.osee.framework.core.data.RelationTypeSide;
 import org.eclipse.osee.framework.core.data.RelationTypeToken;
+import org.eclipse.osee.framework.core.data.TransactionToken;
 import org.eclipse.osee.framework.core.enums.CoreAttributeTypes;
 import org.eclipse.osee.framework.core.enums.RelationSide;
 import org.eclipse.osee.framework.jdk.core.result.XResultData;
@@ -66,6 +68,7 @@ import org.eclipse.osee.framework.jdk.core.util.ElapsedTime;
 import org.eclipse.osee.framework.jdk.core.util.ElapsedTime.Units;
 import org.eclipse.osee.framework.jdk.core.util.Lib;
 import org.eclipse.osee.framework.jdk.core.util.Strings;
+import org.eclipse.osee.framework.logging.OseeLog;
 
 /**
  * @author Donald G. Dunne
@@ -822,29 +825,53 @@ public class CreateActionOperation {
    }
 
    /**
-    * Run in the background so workflow creation is not delayed by this operation
+    * Run in the background so workflow creation is not delayed by this operation. The background change set must only
+    * start after the creating transaction commits, and must reload the team workflow by id. Handing it the in-memory
+    * (uncommitted) teamWf lets its transaction clone and commit the half-built workflow on its own, even when the
+    * create transaction fails.
     */
    private void addActionToConfiguredGoalBackgroundOperation(IAtsTeamDefinition teamDef, IAtsTeamWorkflow teamWf) {
       changes.addChangeSetListener(new IAtsChangeSetListener() {
 
          @Override
          public void changesPersisting(IAtsChangeSet changes) {
-            String opName = "AddActionToConfiguredGoalOperation";
             if (atsApi.isInTest()) {
                atsApi.getActionService().addActionToConfiguredGoal(teamDef, teamWf, ais, null, changes);
-            } else {
-               Thread addtoGoal = new Thread(opName) {
-
-                  @Override
-                  public void run() {
-                     IAtsChangeSet changes = atsApi.createChangeSet(opName, AtsCoreUsers.SYSTEM_USER);
-                     atsApi.getActionService().addActionToConfiguredGoal(teamDef, teamWf, ais, null, changes);
-                     changes.executeIfNeeded();
-                  }
-
-               };
-               addtoGoal.start();
             }
+         }
+
+         @Override
+         public void changesPersisted(IAtsChangeSet changes, TransactionToken tx) {
+            if (atsApi.isInTest() || tx == null || tx.isInvalid()) {
+               return;
+            }
+            String opName = "AddActionToConfiguredGoalOperation";
+            ArtifactId teamWfId = teamWf.getArtifactId();
+            Thread addtoGoal = new Thread(opName) {
+
+               @Override
+               public void run() {
+                  try {
+                     IAtsTeamWorkflow storedTeamWf = atsApi.getQueryService().getTeamWf(teamWfId);
+                     if (storedTeamWf == null) {
+                        OseeLog.log(CreateActionOperation.class, Level.WARNING,
+                           String.format("%s: Team Workflow %s not found after create; goals not updated", opName,
+                              teamWfId.getIdString()));
+                        return;
+                     }
+                     IAtsChangeSet goalChanges = atsApi.createChangeSet(opName, AtsCoreUsers.SYSTEM_USER);
+                     atsApi.getActionService().addActionToConfiguredGoal(teamDef, storedTeamWf, ais, null,
+                        goalChanges);
+                     goalChanges.executeIfNeeded();
+                  } catch (Exception ex) {
+                     OseeLog.log(CreateActionOperation.class, Level.SEVERE,
+                        String.format("%s failed for Team Workflow %s", opName, teamWfId.getIdString()), ex);
+                  }
+               }
+
+            };
+            addtoGoal.setDaemon(true);
+            addtoGoal.start();
          }
 
       });

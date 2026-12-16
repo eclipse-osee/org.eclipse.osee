@@ -141,6 +141,12 @@ public class WorkflowEditor extends AbstractArtifactEditor implements EditorData
             "Can't Find Action in DB");
          return;
       }
+      if (workItem != null && workItem.getWorkDefinition() == null) {
+         OseeLog.log(Activator.class, Level.WARNING,
+            String.format("Closing Workflow Editor: no Work Definition found for %s", workItem.toStringWithId()));
+         closeEditor();
+         return;
+      }
       try {
          if (input.isReload()) {
             createReloadTab();

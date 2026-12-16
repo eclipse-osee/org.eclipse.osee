@@ -41,7 +41,6 @@ import org.eclipse.osee.framework.skynet.core.artifact.Artifact;
 import org.eclipse.osee.framework.skynet.core.artifact.search.ArtifactQuery;
 import org.eclipse.osee.framework.ui.plugin.util.AWorkbench;
 import org.eclipse.osee.framework.ui.skynet.artifact.massEditor.MassArtifactEditor;
-import org.eclipse.osee.framework.ui.skynet.results.XResultDataUI;
 import org.eclipse.osee.framework.ui.skynet.widgets.dialog.EntryCheckDialog;
 import org.eclipse.osee.framework.ui.swt.ImageManager;
 
@@ -99,7 +98,8 @@ public class OpenOrphanedTasks extends Action {
 
                         newActionData = atsApi.getActionService().createAction(newActionData);
                         if (newActionData.getRd().isErrors()) {
-                           XResultDataUI.report(newActionData.getRd(), getName());
+                           // Error already reported; don't relate tasks to a workflow that was not created
+                           return;
                         }
 
                         IAtsTeamWorkflow teamWf = newActionData.getActResult().getAtsTeamWfs().iterator().next();

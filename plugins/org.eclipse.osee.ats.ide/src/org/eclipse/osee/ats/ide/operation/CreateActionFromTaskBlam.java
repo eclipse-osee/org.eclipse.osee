@@ -52,7 +52,6 @@ import org.eclipse.osee.framework.ui.plugin.util.AWorkbench;
 import org.eclipse.osee.framework.ui.plugin.xnavigate.XNavItemCat;
 import org.eclipse.osee.framework.ui.skynet.blam.AbstractBlam;
 import org.eclipse.osee.framework.ui.skynet.blam.VariableMap;
-import org.eclipse.osee.framework.ui.skynet.results.XResultDataUI;
 import org.eclipse.osee.framework.ui.skynet.widgets.XWidget;
 import org.eclipse.osee.framework.ui.skynet.widgets.util.XWidgetSwtRenderer;
 import org.eclipse.osee.framework.ui.skynet.widgets.xx.XXListArtifactDropWidget;
@@ -221,7 +220,8 @@ public class CreateActionFromTaskBlam extends AbstractAtsBlam {
             .andSupportingInfo(task.getArtifactId());
          NewActionData newActionData = atsApi.getActionService().createAction(data);
          if (newActionData.getRd().isErrors()) {
-            XResultDataUI.report(newActionData.getRd(), getName());
+            // Error already reported; stop so a workflow that was not created is not opened
+            return;
          }
          IAtsTeamWorkflow teamWf = newActionData.getActResult().getAtsTeamWfs().iterator().next();
          newTeamArts.add((TeamWorkFlowArtifact) teamWf.getStoreObject());

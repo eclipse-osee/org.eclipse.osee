@@ -516,6 +516,28 @@ public class CustomizeManager {
       loading = false;
    }
 
+   /**
+    * Name, then description, then one detail line, each separated by a blank line. The detail is the column tooltip
+    * (e.g. the full attribute type name set by attribute-backed columns) when it adds information, else the column id.
+    */
+   private static String getHeaderToolTip(XViewerColumn xCol) {
+      String name = xCol.getName();
+      List<String> parts = new ArrayList<>();
+      parts.add(name);
+      String description = xCol.getDescription();
+      if (Strings.isValid(description) && !description.equals(name)) {
+         parts.add(description);
+      }
+      String toolTip = xCol.getToolTip();
+      String id = xCol.getId();
+      if (Strings.isValid(toolTip) && !toolTip.equals(name) && !toolTip.equals(description)) {
+         parts.add(toolTip);
+      } else if (Strings.isValid(id) && !id.equals(name)) {
+         parts.add(id);
+      }
+      return String.join("\n\n", parts); //$NON-NLS-1$
+   }
+
    public void addColumns() {
       for (final XViewerColumn xCol : currentCustData.getColumnData().getColumns()) {
          // Only add visible columns
@@ -526,23 +548,7 @@ public class CustomizeManager {
          TreeColumn column = new TreeColumn(xViewer.getTree(), getSwtAlign(xCol.getAlign()));
          column.setMoveable(true);
          column.setData(xCol);
-         StringBuilder sb = new StringBuilder();
-         sb.append(xCol.getName());
-         if (Strings.isValid(xCol.getDescription()) && !xCol.getDescription().equals(xCol.getName())) {
-            sb.append("\n"); //$NON-NLS-1$
-            sb.append(xCol.getDescription());
-         }
-         if (Strings.isValid(xCol.getToolTip()) && !xCol.getToolTip().equals(
-            xCol.getName()) && !xCol.getToolTip().equals(xCol.getDescription())) {
-            sb.append("\n"); //$NON-NLS-1$
-            sb.append(xCol.getToolTip());
-         }
-         // Only show id if different from name and non-null
-         if (xCol.getId() != null && !"".equals(xCol.getId()) && !xCol.getName().equals(xCol.getId())) { //$NON-NLS-1$
-            sb.append("\n"); //$NON-NLS-1$
-            sb.append(xCol.getId());
-         }
-         column.setToolTipText(sb.toString());
+         column.setToolTipText(getHeaderToolTip(xCol));
          column.setText(xCol.getName());
          column.setWidth(xCol.getWidth());
          column.addListener(SWT.Selection, e -> {

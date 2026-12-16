@@ -510,7 +510,8 @@ public class ModifyActionableItemsBlam extends AbstractAtsBlam {
                .andCreateOption(createData.getCreateOption());
             NewActionData newActionData = atsApi.getActionService().createAction(data);
             if (newActionData.getRd().isErrors()) {
-               XResultDataUI.report(newActionData.getRd(), getName());
+               // Error already reported; stop so a workflow that was not created is not used
+               return;
             }
 
             newTeamWfs.add(newActionData.getActResult().getAtsTeamWfs().iterator().next());
