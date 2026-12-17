@@ -417,9 +417,8 @@ public class OrcsBranchImpl implements OrcsBranch {
 
    @Override
    public BranchToken createProgramBranch(BranchToken branch, BranchToken parent) {
-      BranchToken newBranch = createBaselineBranch(branch, parent, ArtifactId.SENTINEL);
-      grantCreatorFullAccess(newBranch);
-      return newBranch;
+      // createBaselineBranch already grants the creator Full Access.
+      return createBaselineBranch(branch, parent, ArtifactId.SENTINEL);
    }
 
    @Override

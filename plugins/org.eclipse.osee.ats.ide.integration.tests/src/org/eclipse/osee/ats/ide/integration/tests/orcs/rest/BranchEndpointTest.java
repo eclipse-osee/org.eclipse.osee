@@ -675,10 +675,10 @@ public class BranchEndpointTest {
       ArtifactId kay = ArtifactId.valueOf(DemoUsers.Kay_Jones.getId());
       try {
          Assert.assertFalse(branchEndpoint.getEffectiveBranchAccess(testBranch).isCanModifyAccess());
-         assertRejected(() -> branchEndpoint.getBranchAcl(testBranch));
-         assertRejected(() -> branchEndpoint.setBranchAcl(testBranch, kay, PermissionEnum.WRITE));
-         assertRejected(() -> branchEndpoint.removeBranchAcl(testBranch, kay));
-         assertRejected(() -> branchEndpoint.searchBranchAclSubjects(""));
+         assertRejected(Response.Status.FORBIDDEN, () -> branchEndpoint.getBranchAcl(testBranch));
+         assertRejected(Response.Status.FORBIDDEN, () -> branchEndpoint.setBranchAcl(testBranch, kay, PermissionEnum.WRITE));
+         assertRejected(Response.Status.FORBIDDEN, () -> branchEndpoint.removeBranchAcl(testBranch, kay));
+         assertRejected(Response.Status.FORBIDDEN, () -> branchEndpoint.searchBranchAclSubjects(""));
       } finally {
          branchEndpoint.purgeBranch(testBranch, false, false).close();
       }
@@ -687,16 +687,26 @@ public class BranchEndpointTest {
    @Test
    public void branchAclRejectsCommon() {
       ArtifactId kay = ArtifactId.valueOf(DemoUsers.Kay_Jones.getId());
-      assertRejected(() -> branchEndpoint.setBranchAcl(CoreBranches.COMMON, kay, PermissionEnum.WRITE));
+      assertRejected(Response.Status.BAD_REQUEST, () -> branchEndpoint.setBranchAcl(CoreBranches.COMMON, kay, PermissionEnum.WRITE));
    }
 
-   private static void assertRejected(Runnable call) {
+   /**
+    * The REST client maps an error response to an exception whose message ends with the HTTP reason phrase
+    * (see JaxRsExceptions.asOseeException), so an unrelated failure such as a 500 does not count as a rejection.
+    */
+   private static void assertRejected(Response.Status expected, Runnable call) {
       try {
          call.run();
-      } catch (Exception ex) {
-         return;
+      } catch (RuntimeException ex) {
+         String expectedText = "HTTP Status: " + expected.getReasonPhrase();
+         for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+            if (cause.getMessage() != null && cause.getMessage().contains(expectedText)) {
+               return;
+            }
+         }
+         throw new AssertionError("Expected " + expectedText + " but got: " + ex, ex);
       }
-      Assert.fail("Expected the call to be rejected");
+      Assert.fail("Expected the call to be rejected with " + expected.getReasonPhrase());
    }
 
    @Test

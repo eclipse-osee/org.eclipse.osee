@@ -15,8 +15,8 @@ package org.eclipse.osee.orcs.rest.internal.ws;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
-import java.util.Set;
 import java.util.Map;
+import java.util.Set;
 import java.util.logging.Level;
 import org.eclipse.osee.framework.core.data.BranchId;
 import org.eclipse.osee.framework.core.event.ArtifactChangeType;
@@ -60,14 +60,6 @@ public class ServerToServerEventListener {
    private static final Set<String> ACCESS_AFFECTING_CHANGES = Set.of(
       WebBranchChangeType.ACCESS_CHANGED.getWebValue(), WebBranchChangeType.CREATED.getWebValue());
 
-   public ServerToServerEventListener() {
-      // do nothing: OSGi declarative services constructs this component
-   }
-
-   ServerToServerEventListener(OrcsApi orcsApi) {
-      this.orcsApi = orcsApi;
-   }
-
    @Activate
    public void activate() {
       try {
@@ -106,7 +98,7 @@ public class ServerToServerEventListener {
     * own; every other server must do the same, or it keeps answering with the old access until restarted.
     * Failures are logged and never block the notification to local clients.
     */
-   void refreshAccessCache(ServerToServerEvent event) {
+   private void refreshAccessCache(ServerToServerEvent event) {
       String branchId = event.getBranchId();
       if (branchId == null || !ACCESS_AFFECTING_CHANGES.contains(event.getChangeType())) {
          return;
@@ -118,6 +110,7 @@ public class ServerToServerEventListener {
             "Failed to refresh branch access cache for branch %s: %s", branchId, ex.getMessage());
       }
    }
+
    private class S2SMessagingListener extends OseeMessagingListener {
 
       public S2SMessagingListener() {

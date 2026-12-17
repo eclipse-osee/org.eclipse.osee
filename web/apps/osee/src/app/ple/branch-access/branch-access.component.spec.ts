@@ -17,12 +17,26 @@ import {
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
+import { MatDialog } from '@angular/material/dialog';
 import { provideRouter } from '@angular/router';
 import { HelpTopicRegistryService } from '@osee/shared/components';
-import { BranchRoutedUIService } from '@osee/shared/services';
-import { branchRoutedUiServiceMock } from '@osee/shared/testing';
+import {
+	BranchAccessService,
+	BranchRoutedUIService,
+	UiService,
+} from '@osee/shared/services';
+import {
+	branchAclEntry,
+	branchAclSubject,
+	permissionEnum,
+} from '@osee/shared/types';
+import {
+	branchRoutedUiServiceMock,
+	MockUserResponse,
+} from '@osee/shared/testing';
 import { UserDataAccountService } from '@osee/auth';
 import { userDataAccountServiceMock } from '@osee/auth/testing';
+import { of } from 'rxjs';
 import { BranchAccessComponent } from './branch-access.component';
 
 describe('BranchAccessComponent', () => {
@@ -68,5 +82,78 @@ describe('BranchAccessComponent', () => {
 			'osee-help-button'
 		);
 		expect(button).toBeTruthy();
+	});
+});
+
+describe('BranchAccessComponent adding a subject that already has an entry', () => {
+	const ownEntry: branchAclEntry = {
+		// The signed-in user (MockUserResponse), so the own-entry warning applies.
+		subjectId: '0',
+		subjectName: MockUserResponse.name,
+		permission: permissionEnum.FULLACCESS,
+	};
+	const setAcl = vi.fn(() => of(undefined));
+	const open = vi.fn(() => ({ afterClosed: () => of(false) }));
+	let component: BranchAccessComponent;
+
+	beforeEach(async () => {
+		setAcl.mockClear();
+		open.mockClear();
+		await TestBed.configureTestingModule({
+			imports: [BranchAccessComponent, NoopAnimationsModule],
+			providers: [
+				provideRouter([]),
+				provideHttpClient(withInterceptorsFromDi()),
+				provideHttpClientTesting(),
+				{
+					provide: BranchRoutedUIService,
+					useValue: branchRoutedUiServiceMock,
+				},
+				{
+					provide: UserDataAccountService,
+					useValue: userDataAccountServiceMock,
+				},
+				{
+					provide: BranchAccessService,
+					useValue: {
+						watchEffectiveAccess: () =>
+							of({
+								permission: permissionEnum.FULLACCESS,
+								canWrite: true,
+								canModifyAccess: true,
+							}),
+						watchAcl: () => of([ownEntry]),
+						searchSubjects: () => of([]),
+						setAcl,
+					},
+				},
+				{ provide: MatDialog, useValue: { open } },
+			],
+		}).compileComponents();
+		TestBed.inject(UiService).idValue = '10';
+		const fixture = TestBed.createComponent(BranchAccessComponent);
+		component = fixture.componentInstance;
+		fixture.detectChanges();
+		await fixture.whenStable();
+		const subject: branchAclSubject = {
+			id: ownEntry.subjectId,
+			name: ownEntry.subjectName,
+			group: false,
+		};
+		component['selectSubject'](subject);
+	});
+
+	it('asks before lowering the existing entry instead of overwriting it', () => {
+		component['newPermission'].set(permissionEnum.READ);
+		component['addEntry']();
+		expect(open).toHaveBeenCalledTimes(1);
+		expect(setAcl).not.toHaveBeenCalled();
+	});
+
+	it('does nothing when the entry already has the chosen permission', () => {
+		component['newPermission'].set(permissionEnum.FULLACCESS);
+		component['addEntry']();
+		expect(open).not.toHaveBeenCalled();
+		expect(setAcl).not.toHaveBeenCalled();
 	});
 });

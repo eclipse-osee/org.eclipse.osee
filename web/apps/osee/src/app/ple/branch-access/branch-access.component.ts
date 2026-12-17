@@ -336,6 +336,20 @@ export class BranchAccessComponent {
 		if (!subject) {
 			return;
 		}
+		// An existing entry goes through the change path so lowering it still asks first.
+		const existing = this.aclRows().find(
+			(row) => row.subjectId === subject.id
+		);
+		if (existing) {
+			if (existing.permission === this.newPermission()) {
+				this.resetSubject();
+			} else {
+				this.changePermission(existing, this.newPermission(), () =>
+					this.resetSubject()
+				);
+			}
+			return;
+		}
 		this.runChange(
 			this.accessService.setAcl(
 				this.branchId(),
@@ -349,7 +363,8 @@ export class BranchAccessComponent {
 
 	protected changePermission(
 		entry: branchAclEntry,
-		permission: permissionEnum
+		permission: permissionEnum,
+		onSuccess?: () => void
 	) {
 		const request = () =>
 			this.accessService.setAcl(
@@ -362,7 +377,7 @@ export class BranchAccessComponent {
 			ACCESS_LEVEL[permission] < ACCESS_LEVEL[entry.permission];
 		const warnings = lowers ? this.accessLossWarnings(entry) : [];
 		if (warnings.length === 0) {
-			this.runChange(request(), action);
+			this.runChange(request(), action, onSuccess);
 			return;
 		}
 		this.confirmThenRun(
@@ -374,7 +389,8 @@ export class BranchAccessComponent {
 				destructive: false,
 			},
 			request,
-			action
+			action,
+			onSuccess
 		);
 	}
 
@@ -422,7 +438,8 @@ export class BranchAccessComponent {
 	private confirmThenRun(
 		data: branchAccessConfirmData,
 		request: () => Observable<void>,
-		action: string
+		action: string,
+		onSuccess?: () => void
 	) {
 		const confirmed$ = this.dialog
 			.open(BranchAccessConfirmDialogComponent, { data })
@@ -438,7 +455,7 @@ export class BranchAccessComponent {
 				filter((ok) => ok === true),
 				switchMap(() => request())
 			);
-		this.runChange(confirmed$, action);
+		this.runChange(confirmed$, action, onSuccess);
 	}
 
 	// On success the access_changed event (emitted locally by the mutation) refreshes every view.
