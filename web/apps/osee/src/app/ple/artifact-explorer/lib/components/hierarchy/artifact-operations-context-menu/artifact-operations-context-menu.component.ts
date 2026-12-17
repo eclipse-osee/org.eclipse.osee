@@ -409,7 +409,8 @@ export class ArtifactOperationsContextMenuComponent {
 													),
 													tap(() => {
 														// Close the tab if the deleted artifact was open
-														this.tabService.removeTabByArtifactId(
+														this.tabService.removeArtifactTab(
+															branchId,
 															this.artifactId()
 														);
 														// Collapse deleted artifact from expanded state before refresh

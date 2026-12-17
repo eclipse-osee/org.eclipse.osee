@@ -278,7 +278,7 @@ not re-derive it from the raw dirty/conflict signals):
 - `conflicted` → the one case that warns up front, since the edit genuinely can't be saved.
 
 > Close by **`tabId`** via `removeTabByTabId`, never by artifact id: the same artifact can be
-> open on two branches, so `removeTabByArtifactId` would close both tabs, and the index can
+> open on two branches (and a user close targets one tab), and the index can
 > shift while awaiting the save.
 
 **Closing-state UI (no stacked prompts).** While a tab's close is awaiting its save, its id is

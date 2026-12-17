@@ -122,8 +122,7 @@ describe('ArtifactExplorerTabService', () => {
 
 		it('closes only the clicked tab when the same artifact is open on two branches', () => {
 			// tab1 and tab2 share artifact.id '1' on different branches. Removing by
-			// tabId must leave the other branch's tab open (removeTabByArtifactId would
-			// wrongly close both).
+			// tabId must leave the other branch's tab open.
 			service.Tabs.set([tab1, tab2]);
 			service.removeTabByTabId(tab2.tabId);
 			expect(service.Tabs()).toEqual([tab1]);
@@ -140,6 +139,29 @@ describe('ArtifactExplorerTabService', () => {
 			service.Tabs.set([tab1, tab2]);
 			service.removeTabByTabId('does-not-exist');
 			expect(service.Tabs()).toEqual([tab1, tab2]);
+		});
+	});
+
+	// tab1 and tab2 hold the same artifact id ('1') on branches 12345 and 6789.
+	describe('branch-scoped artifact identity', () => {
+		beforeEach(() => service.Tabs.set([tab1, tab2]));
+
+		it('reports an artifact open only on its own branch', () => {
+			expect(service.isArtifactOpen('12345', '1')).toBe(true);
+			expect(service.isArtifactOpen('6789', '1')).toBe(true);
+			expect(service.isArtifactOpen('999', '1')).toBe(false);
+		});
+
+		it('removeArtifactTab closes only the tab on that branch', () => {
+			service.removeArtifactTab('12345', '1');
+			expect(service.Tabs()).toEqual([tab2]);
+		});
+
+		it('updateTabTitle renames only the tab on that branch', () => {
+			service.updateTabTitle('6789', '1', 'Renamed');
+			expect(service.Tabs()[0].tabTitle).toBe('Test');
+			expect(service.Tabs()[1].tabTitle).toBe('Renamed');
+			expect(service.Tabs()[1].artifact.name).toBe('Renamed');
 		});
 	});
 

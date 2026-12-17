@@ -951,7 +951,7 @@ private readonly _changeSubscription = toObservable(this._artifactKey)
   .subscribe((inv) => {
     // Remote delete: close tab + notify user
     if (inv.changeTypes.includes('artifact_deleted')) {
-      this.tabService.removeTabByArtifactId(this.tab().artifact.id);
+      this.tabService.removeArtifactTab(this.tab().branchId, this.tab().artifact.id);
       if (!inv.isLocal) {
         this.snackBar.open(`"${name}" was deleted by another user.`, 'Dismiss', { duration: 5000 });
       }

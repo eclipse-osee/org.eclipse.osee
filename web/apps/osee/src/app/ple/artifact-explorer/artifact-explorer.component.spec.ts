@@ -12,6 +12,8 @@
  **********************************************************************/
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ArtifactExplorerComponent } from './artifact-explorer.component';
 import { ArtifactExplorerSidebarMockComponent } from './lib/components/hierarchy/artifact-explorer-sidebar/artifact-explorer-sidebar.component.mock';
 import { ArtifactExplorerSidebarComponent } from './lib/components/hierarchy/artifact-explorer-sidebar/artifact-explorer-sidebar.component';
@@ -40,6 +42,8 @@ describe('ArtifactExplorerComponent', () => {
 			imports: [ArtifactExplorerComponent],
 			providers: [
 				provideRouter([]),
+				provideHttpClient(),
+				provideHttpClientTesting(),
 				{
 					provide: ArtifactExplorerPreferencesHttpService,
 					useValue: artifactExplorerPreferencesHttpServiceMock,

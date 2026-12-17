@@ -470,6 +470,60 @@ protected readonly $loadingGlobal = this.loadingService.isLoading;
 protected readonly loadingGlobal = toSignal(this.$loadingGlobal, { initialValue: 'false' });
 ```
 
+## URL state and cross-page carryover (design decision required)
+
+The top navigation links use `queryParamsHandling="merge"` (`top-level-navigation.component.html`),
+so **every query param on the current URL is copied onto the next page's URL**. That is how the
+selected branch follows the user between pages. It also means any param a page adds and forgets
+about becomes junk on every other page: it clutters the URL, can collide with a same-named param
+on another page, and can make the next page try to restore state that does not belong to it.
+
+**Whenever you add, change, or remove anything stored in the URL (query param, path segment, or
+fragment), you must decide and document its carryover scope. Do not leave it to the default.**
+Pick exactly one:
+
+| Scope | Meaning | Who may read it | Typical examples |
+|---|---|---|---|
+| **Shared** | Intentionally follows the user across pages. | Shared services, any page. | `branchType`, `branchId` (`BranchRoutedUIService`), `view` (`ViewsRoutedUiService`) |
+| **Page-local** | Meaningful on one page only. Must be gone from the next page's URL. | Only the owning page. | Open tabs (`tab`, `activeTab`), a selected row, a table filter |
+| **Not in the URL** | Ephemeral or private, or too large for a URL. | n/a | Panel widths, drafts, large selections |
+
+Rules:
+1. **Default to page-local.** Only make a param shared when other pages genuinely read it and it
+   has the same meaning everywhere. A shared param needs a shared service that reads it (like
+   `BranchRoutedUIService`) and an entry in the table above.
+2. **Prefer the route path for page-local state** when it fits (e.g. Dispatch keeps its tab in the
+   path, `/ple/dispatch/publishing/attributes`, so it can never leak through `merge`). Use a query
+   param when the state is optional, repeated, or not hierarchical.
+3. **A page-local query param must be cleaned up by its owner.** The nav merge is app-wide and
+   cannot know which params are local. Remove the params when the owning page is left, and make
+   sure the owner's own re-creation (e.g. moving between two routes that both render the same
+   component) is not mistaken for leaving. Reference implementation:
+   `ArtifactExplorerUrlStateService` (`removeTabParamsOutsideExplorer`, run when the explorer is
+   destroyed and the URL is outside its route). If a second feature needs the same cleanup,
+   extract it into a shared helper instead of copying it.
+4. **Pick a name that cannot collide.** Params from different pages are merged into one URL, so a
+   page-local `id` or `filter` can clobber, or be misread as, another page's. Check that no other
+   page already uses the name with a different meaning (`grep` the app for `queryParams` /
+   `queryParamMap`) and use a specific name.
+5. **Treat URL values as untrusted input.** Validate and parse them before use (ids against a
+   numeric pattern, enums against a known set) and ignore anything malformed instead of throwing.
+   Never build requests, HTML, or shell/SQL fragments from a raw param.
+6. **Keep URLs bounded.** Many proxies reject URLs over about 8 KB. If a param can grow with user
+   data (a list of ids, a filter set), budget it and decide what happens when it does not fit
+   (see `MAX_TAB_PARAM_LENGTH` / `fitTabKeys`).
+7. **Write state with the parsed URL tree, not `navigate([])`.** Use
+   `router.navigateByUrl(tree, { replaceUrl: true })` for state that changes as the user works so
+   it does not flood browser history (see "What to avoid" under Playwright for the named-outlet
+   reason). Skip the navigation when the URL would not change.
+8. **Do not store state in the fragment (`#`)** unless it is a true in-page anchor. Router helpers
+   (`queryParamsHandling`, `queryParamMap`, input binding) do not cover it.
+
+Record the decision in the feature's `docs/ai/` doc as a short "URL state" table: param, scope,
+owner, written when, cleared when. Add a Playwright test that leaves the page through the top nav
+and asserts that page-local params are gone and shared params remain (see
+`tab-url-state.e2e-spec.ts`).
+
 ## Errors
 
 - If displaying errors is required, use the ui service:
@@ -703,4 +757,5 @@ Before presenting changes as complete, **ask the user** if you should run throug
 2. **Build check** — Verify no TypeScript diagnostics exist in changed files.
 3. **Run relevant tests** — Identify which Playwright test suites cover the changed components (`playwright/specs/` by feature area). Run them per the instructions in [Running tests](#running-tests). If failures occur, diagnose and fix before presenting the result.
 4. **Code review** — Trigger the "Review Changed Code" hook (`.kiro/hooks/code-review.kiro.hook`) to review all changed web and Java files for code quality, bugs, and standards adherence.
-5. **Review documentation** — Check if any `docs/ai/` files describe components, patterns, or architecture that was modified. If docs reference stale class names, signal names, CSS classes, or file paths, propose updates and wait for approval before writing. Keep docs concise and factual — describe what IS, not what was.
+5. **URL state check** — If the change adds or alters anything in the URL (query param, path segment, fragment), confirm its carryover scope (shared, page-local, or not in the URL) is decided, documented, and cleaned up on leave, per [URL state and cross-page carryover](#url-state-and-cross-page-carryover-design-decision-required).
+6. **Review documentation** — Check if any `docs/ai/` files describe components, patterns, or architecture that was modified. If docs reference stale class names, signal names, CSS classes, or file paths, propose updates and wait for approval before writing. Keep docs concise and factual — describe what IS, not what was.

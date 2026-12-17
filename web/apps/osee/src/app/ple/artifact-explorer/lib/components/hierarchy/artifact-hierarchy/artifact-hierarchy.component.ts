@@ -116,13 +116,9 @@ export class ArtifactHierarchyComponent {
 		);
 	}
 
-	/** Whether this artifact has an open tab in the editor. */
-	isOpenInTab(artifactId: string): boolean {
-		return this.tabService
-			.Tabs()
-			.some(
-				(t) => t.tabType === 'Artifact' && t.artifact.id === artifactId
-			);
+	/** Whether this artifact has an open tab on the hierarchy's branch. */
+	isOpenInTab(branchId: string, artifactId: string): boolean {
+		return this.tabService.isArtifactOpen(branchId, artifactId);
 	}
 
 	toggleExpandButton(artifactId: string) {
