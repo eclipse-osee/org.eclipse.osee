@@ -65,6 +65,7 @@ import org.eclipse.osee.framework.ui.skynet.widgets.dialog.FilteredCheckboxTreeD
 import org.eclipse.osee.framework.ui.skynet.widgets.dialog.FilteredTree;
 import org.eclipse.osee.framework.ui.skynet.widgets.dialog.FilteredTreeDialog;
 import org.eclipse.osee.framework.ui.skynet.widgets.dialog.FilteredTreeListener;
+import org.eclipse.osee.framework.ui.skynet.widgets.util.ArtifactChangeScope;
 import org.eclipse.osee.framework.ui.skynet.widgets.xx.util.FilteredCheckboxTreeListener;
 import org.eclipse.osee.framework.ui.skynet.widgets.xx.util.WidgetDebugProvider;
 import org.eclipse.osee.framework.ui.skynet.widgets.xx.util.XWidgetUtility;
@@ -1471,7 +1472,7 @@ public abstract class XXAbstractBaseXWidget<T> extends XWidget implements ISelec
     * Called 3 times to populate "selected"<br>
     * 1) After widgets are created and before refresh is called which updates value widgets<br>
     * 2) After setArtifact so "selected" can be set properly and then refresh called<br>
-    * 3) Upon artifact update / reload TBD<br>
+    * 3) Upon artifact update / reload of this widget's type, through {@link #refreshOnArtifactChange}<br>
     * <br>
     * This should be implemented instead of extending getSelected to set selected. and setArtifact should also call this
     * not set selected itself.
@@ -1491,6 +1492,40 @@ public abstract class XXAbstractBaseXWidget<T> extends XWidget implements ISelec
       initializeSelected();
       refresh();
       debugLifecycle("setArtifact EXIT", "artifact=%s", artifact);
+   }
+
+   /**
+    * refresh() only redraws "selected", so re-load it from the artifact first, but only when the event changed this
+    * widget's attribute or relation type. Computed widgets (task/review info, applicability) have no storage type and
+    * keep loading their own data in refresh(). Skipped while the user is editing so a remote change does not overwrite
+    * their input.
+    */
+   @Override
+   public void refreshOnArtifactChange(ArtifactChangeScope changed) {
+      boolean reload = isStorageTypeChanged(changed) && !isUserEditing();
+      debugLifecycle("refreshOnArtifactChange", "reload=%s changed=%s", reload, changed);
+      if (reload) {
+         initializeSelected();
+      }
+      refresh();
+   }
+
+   private boolean isStorageTypeChanged(ArtifactChangeScope changed) {
+      if (isAttributeStorage() && changed.isAttributeChanged(getAttributeType())) {
+         return true;
+      }
+      return isRelationStorage() && changed.isRelationChanged(getRelationTypeSide().getRelationType());
+   }
+
+   /**
+    * True while the user has input in this widget that is not yet reflected in the artifact.
+    */
+   protected boolean isUserEditing() {
+      if (!is(XOption.INLINE_EDIT)) {
+         return false;
+      }
+      return (Widgets.isAccessible(valueWidget) && valueWidget.isFocusControl()) || (Widgets.isAccessible(
+         valueSText) && valueSText.isFocusControl());
    }
 
 }

@@ -27,6 +27,7 @@ import org.eclipse.osee.framework.jdk.core.type.OseeCoreException;
 import org.eclipse.osee.framework.logging.OseeLevel;
 import org.eclipse.osee.framework.logging.OseeLog;
 import org.eclipse.osee.framework.ui.skynet.widgets.XWidget;
+import org.eclipse.osee.framework.ui.skynet.widgets.util.ArtifactChangeScope;
 import org.eclipse.osee.framework.ui.skynet.widgets.xx.XXTextWidget;
 import org.eclipse.osee.framework.ui.skynet.widgets.xx.util.XWidgetUtility;
 import org.eclipse.osee.framework.ui.swt.ALayout;
@@ -130,10 +131,14 @@ public class WfeCustomHeader extends Composite {
    final WfeCustomHeader fSection = this;
 
    public void refresh() {
+      refresh(ArtifactChangeScope.NONE);
+   }
+
+   public void refresh(ArtifactChangeScope changed) {
       try {
          editor.onDirtied();
          for (XWidget xWidget : widgets) {
-            xWidget.refresh();
+            xWidget.refreshOnArtifactChange(changed);
          }
       } catch (OseeCoreException ex) {
          OseeLog.log(Activator.class, Level.SEVERE, ex);

@@ -49,6 +49,7 @@ import org.eclipse.osee.framework.ui.plugin.util.AWorkbench;
 import org.eclipse.osee.framework.ui.skynet.XFormToolkit;
 import org.eclipse.osee.framework.ui.skynet.widgets.XWidget;
 import org.eclipse.osee.framework.ui.skynet.widgets.builder.XWidgetBuilder;
+import org.eclipse.osee.framework.ui.skynet.widgets.util.ArtifactChangeScope;
 import org.eclipse.osee.framework.ui.skynet.widgets.util.XWidgetPage;
 import org.eclipse.osee.framework.ui.skynet.widgets.util.XWidgetSwtRendererListener;
 import org.eclipse.osee.framework.ui.skynet.widgets.xx.XXAbstractBaseXWidget;
@@ -308,8 +309,12 @@ public class WfeHeaderComposite extends Composite implements XWidgetSwtRendererL
    }
 
    public void refresh() {
+      refresh(ArtifactChangeScope.NONE);
+   }
+
+   public void refresh(ArtifactChangeScope changed) {
       for (XWidget widget : widgets) {
-         widget.refresh();
+         widget.refreshOnArtifactChange(changed);
       }
       if (relatedWidgets != null) {
          relatedWidgets.refresh();
@@ -324,7 +329,7 @@ public class WfeHeaderComposite extends Composite implements XWidgetSwtRendererL
          aiReviewHeader.refresh();
       }
       if (customHeader != null) {
-         customHeader.refresh();
+         customHeader.refresh(changed);
       }
    }
 

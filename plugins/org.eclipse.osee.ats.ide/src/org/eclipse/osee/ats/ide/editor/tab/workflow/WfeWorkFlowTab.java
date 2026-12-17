@@ -53,6 +53,7 @@ import org.eclipse.osee.framework.skynet.core.artifact.Artifact;
 import org.eclipse.osee.framework.ui.plugin.util.HelpUtil;
 import org.eclipse.osee.framework.ui.skynet.util.LoadingComposite;
 import org.eclipse.osee.framework.ui.skynet.widgets.XWidget;
+import org.eclipse.osee.framework.ui.skynet.widgets.util.ArtifactChangeScope;
 import org.eclipse.osee.framework.ui.skynet.widgets.xx.util.EditorWidget;
 import org.eclipse.osee.framework.ui.skynet.widgets.xx.util.XWidgetUtility;
 import org.eclipse.osee.framework.ui.swt.ALayout;
@@ -371,6 +372,10 @@ public class WfeWorkFlowTab extends WfeAbstractTab implements IWorldViewerEventH
 
    @Override
    public void refresh() {
+      refresh(ArtifactChangeScope.NONE);
+   }
+
+   public void refresh(ArtifactChangeScope changed) {
       if (editor != null && Widgets.isAccessible(headerComp)) {
          Displays.ensureInDisplayThread(new Runnable() {
 
@@ -391,7 +396,7 @@ public class WfeWorkFlowTab extends WfeAbstractTab implements IWorldViewerEventH
                }
 
                long phaseStartNanos = System.nanoTime();
-               headerComp.refresh();
+               headerComp.refresh(changed);
                debugRefreshPhase("header", phaseStartNanos);
 
                // Create state if not exist
@@ -404,7 +409,7 @@ public class WfeWorkFlowTab extends WfeAbstractTab implements IWorldViewerEventH
 
                phaseStartNanos = System.nanoTime();
                for (WfeWorkflowSection section : stateSections) {
-                  section.refresh();
+                  section.refresh(changed);
                }
                debugRefreshPhase("sections", phaseStartNanos);
 
