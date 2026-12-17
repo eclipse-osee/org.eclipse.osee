@@ -16,13 +16,17 @@ package org.eclipse.osee.orcs.rest.internal.ws;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.logging.Level;
+import org.eclipse.osee.framework.core.data.BranchId;
 import org.eclipse.osee.framework.core.event.ArtifactChangeType;
+import org.eclipse.osee.framework.core.event.WebBranchChangeType;
 import org.eclipse.osee.framework.logging.OseeLog;
 import org.eclipse.osee.framework.messaging.ConnectionNode;
 import org.eclipse.osee.framework.messaging.MessageService;
 import org.eclipse.osee.framework.messaging.OseeMessagingListener;
 import org.eclipse.osee.framework.messaging.ReplyConnection;
+import org.eclipse.osee.orcs.OrcsApi;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
@@ -46,9 +50,15 @@ public class ServerToServerEventListener {
 
    @Reference
    private MessageService messageService;
+   @Reference
+   private OrcsApi orcsApi;
 
    private volatile ConnectionNode connectionNode;
    private volatile OseeMessagingListener listener;
+
+   /** Branch changes after which a peer's access cache is stale: entry edits, and new branches that inherit entries. */
+   private static final Set<String> ACCESS_AFFECTING_CHANGES = Set.of(
+      WebBranchChangeType.ACCESS_CHANGED.getWebValue(), WebBranchChangeType.CREATED.getWebValue());
 
    @Activate
    public void activate() {
@@ -83,6 +93,24 @@ public class ServerToServerEventListener {
       }
    }
 
+   /**
+    * Branch access lives in a per-server in-memory cache. The server that handled the change refreshed its
+    * own; every other server must do the same, or it keeps answering with the old access until restarted.
+    * Failures are logged and never block the notification to local clients.
+    */
+   private void refreshAccessCache(ServerToServerEvent event) {
+      String branchId = event.getBranchId();
+      if (branchId == null || !ACCESS_AFFECTING_CHANGES.contains(event.getChangeType())) {
+         return;
+      }
+      try {
+         orcsApi.getAccessControlService().refreshBranchAccess(BranchId.valueOf(branchId));
+      } catch (Exception ex) {
+         OseeLog.logf(ServerToServerEventListener.class, Level.WARNING,
+            "Failed to refresh branch access cache for branch %s: %s", branchId, ex.getMessage());
+      }
+   }
+
    private class S2SMessagingListener extends OseeMessagingListener {
 
       public S2SMessagingListener() {
@@ -107,6 +135,8 @@ public class ServerToServerEventListener {
             if (eventType == null || ServerToServerEvent.ARTIFACT_CHANGED.equals(eventType)) {
                relayArtifactChange(event);
             } else if (ServerToServerEvent.BRANCH_CHANGED.equals(eventType)) {
+               // Refresh first so a client that re-reads access on this notification sees current data.
+               refreshAccessCache(event);
                SseBroadcastService.broadcastBranchChangeFromPeerServer(
                   event.getBranchId(), event.getChangeType(), event.getAuthorUserId(), event.getOriginId(),
                   event.getAssociatedArtifactId());

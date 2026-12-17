@@ -163,6 +163,14 @@ public class OrcsBranchImpl implements OrcsBranch {
          Conditions.checkNotNull(txData, "sourceTransaction");
          branchData.setFromTransaction(txData);
          branchStore.createBranch(branchData, userService, orcsApi.tokenService());
+         if (branchData.isInheritAccess()) {
+            // The parent's ACL rows were copied in SQL; refresh so access checks see them.
+            try {
+               orcsApi.getAccessControlService().refreshBranchAccess(branchData.getBranch());
+            } catch (RuntimeException ex) {
+               logger.error(ex, "Failed to refresh access cache for created branch [%s]", branchData.getBranch());
+            }
+         }
       }
       if (!branchData.getCategories().isEmpty()) {
          for (BranchCategoryToken bc : branchData.getCategories()) {
@@ -286,6 +294,26 @@ public class OrcsBranchImpl implements OrcsBranch {
    @Override
    public void setBranchPermission(ArtifactId subject, BranchId branch, PermissionEnum permission) {
       branchStore.setBranchPermission(subject, branch, permission);
+      onBranchAccessChanged(branch);
+   }
+
+   @Override
+   public void removeBranchPermission(ArtifactId subject, BranchId branch) {
+      branchStore.removeBranchPermission(subject, branch);
+      onBranchAccessChanged(branch);
+   }
+
+   /**
+    * ACL rows are written in SQL, so the branch's cache entries are refreshed before clients re-check. The event is
+    * posted even if the refresh fails, so clients and peer servers still re-check and refresh their own caches.
+    */
+   private void onBranchAccessChanged(BranchId branch) {
+      try {
+         orcsApi.getAccessControlService().refreshBranchAccess(branch);
+      } catch (RuntimeException ex) {
+         logger.error(ex, "Failed to refresh access cache for branch [%s]", branch);
+      }
+      postBranchChangeEvent(branch, WebBranchChangeType.ACCESS_CHANGED.getWebValue());
    }
 
    @Override
@@ -332,6 +360,17 @@ public class OrcsBranchImpl implements OrcsBranch {
       return branchStore.importBranch(session, fileToImport, branches, options);
    }
 
+   /**
+    * Gives the creating user full access. Skipped for the system user (database setup): its entry would
+    * be the branch's only one, and any entry denies everyone not listed, so it would lock everyone out.
+    */
+   private void grantCreatorFullAccess(BranchId branch) {
+      UserId creator = userService.getUser();
+      if (creator.isValid() && SystemUser.OseeSystem.notEqual(creator)) {
+         setBranchPermission(creator, branch, PermissionEnum.FULLACCESS);
+      }
+   }
+
    private void setAsUser(CreateBranchData branchData) {
       UserId asUser = userService.getUser();
       if (asUser.isInvalid()) {
@@ -345,7 +384,7 @@ public class OrcsBranchImpl implements OrcsBranch {
       CreateBranchData branchData = branchDataFactory.createBaselineBranchData(branch, parent, associatedArtifact);
       setAsUser(branchData);
       Branch newBranch = createBranch(branchData);
-      setBranchPermission(userService.getUser(), newBranch, PermissionEnum.FULLACCESS);
+      grantCreatorFullAccess(newBranch);
       return newBranch;
    }
 
@@ -378,15 +417,14 @@ public class OrcsBranchImpl implements OrcsBranch {
 
    @Override
    public BranchToken createProgramBranch(BranchToken branch, BranchToken parent) {
-      BranchToken newBranch = createBaselineBranch(branch, parent, ArtifactId.SENTINEL);
-      setBranchPermission(userService.getUser(), newBranch, PermissionEnum.FULLACCESS);
-      return newBranch;
+      // createBaselineBranch already grants the creator Full Access.
+      return createBaselineBranch(branch, parent, ArtifactId.SENTINEL);
    }
 
    @Override
    public BranchToken createProgramBranch(BranchToken branch) {
       BranchToken newBranch = createTopLevelBranch(branch);
-      setBranchPermission(userService.getUser(), branch, PermissionEnum.FULLACCESS);
+      grantCreatorFullAccess(branch);
 
       TransactionBuilder tx = orcsApi.getTransactionFactory().createTransaction(branch, "Create Program Hierarchy");
       tx.createOrIntroduceArtifact(DefaultHierarchyRoot, CoreArtifactTokens.SystemRequirementsFolder);

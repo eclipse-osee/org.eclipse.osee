@@ -83,6 +83,7 @@ import org.eclipse.osee.framework.skynet.core.artifact.Artifact;
 import org.eclipse.osee.framework.skynet.core.artifact.BranchManager;
 import org.eclipse.osee.framework.skynet.core.transaction.TransactionManager;
 import org.eclipse.osee.orcs.rest.model.ArtifactEndpoint;
+import org.eclipse.osee.orcs.rest.model.BranchAccessInfo;
 import org.eclipse.osee.orcs.rest.model.BranchCommitOptions;
 import org.eclipse.osee.orcs.rest.model.BranchEndpoint;
 import org.eclipse.osee.orcs.rest.model.NewBranch;
@@ -637,6 +638,75 @@ public class BranchEndpointTest {
       Assert.assertEquals(result, PermissionEnum.FULLACCESS); // no permissions set gives full access
       result = branchEndpoint.getBranchPermission(DemoBranches.SAW_PL_Hardening_Branch);
       Assert.assertEquals(result, PermissionEnum.READ); // everyone set gives everyone's access
+   }
+
+   @Test
+   public void getEffectiveBranchAccess() {
+      BranchAccessInfo access = branchEndpoint.getEffectiveBranchAccess(DemoBranches.SAW_PL_Working_Branch);
+      Assert.assertEquals(PermissionEnum.FULLACCESS, access.getPermission()); // no permissions set gives full access
+      Assert.assertTrue(access.isCanWrite());
+   }
+
+   @Test
+   public void entrylessBaselineIsReadOnlyInWeb() {
+      NewBranch data = testDataInitialization(CoreBranches.SYSTEM_ROOT);
+      data.setBranchType(BranchType.BASELINE);
+      BranchId baseline = branchEndpoint.createBranch(data);
+      try {
+         BranchAccessInfo access = branchEndpoint.getEffectiveBranchAccess(baseline);
+         Assert.assertEquals(PermissionEnum.READ, access.getPermission());
+         Assert.assertFalse(access.isCanWrite());
+      } finally {
+         branchEndpoint.purgeBranch(baseline, false, false).close();
+      }
+   }
+
+   @Test
+   public void setupBaselineIsNotLockedToSystemUser() {
+      // Setup runs as the system user, which must not get a creator entry: a lone entry denies everyone else.
+      // Demo data may add its own entries (Everyone: Read), so only assert Joe is not locked out.
+      Assert.assertNotEquals(PermissionEnum.DENY, branchEndpoint.getBranchPermission(DemoBranches.SAW_PL));
+   }
+
+   @Test
+   public void branchAclRequiresOseeAdmin() {
+      // The integration tests run as Joe Smith, an Osee Access Admin who is not an Osee Admin.
+      BranchId testBranch = branchEndpoint.createBranch(testDataInitialization(CoreBranches.SYSTEM_ROOT));
+      ArtifactId kay = ArtifactId.valueOf(DemoUsers.Kay_Jones.getId());
+      try {
+         Assert.assertFalse(branchEndpoint.getEffectiveBranchAccess(testBranch).isCanModifyAccess());
+         assertRejected(Response.Status.FORBIDDEN, () -> branchEndpoint.getBranchAcl(testBranch));
+         assertRejected(Response.Status.FORBIDDEN, () -> branchEndpoint.setBranchAcl(testBranch, kay, PermissionEnum.WRITE));
+         assertRejected(Response.Status.FORBIDDEN, () -> branchEndpoint.removeBranchAcl(testBranch, kay));
+         assertRejected(Response.Status.FORBIDDEN, () -> branchEndpoint.searchBranchAclSubjects(""));
+      } finally {
+         branchEndpoint.purgeBranch(testBranch, false, false).close();
+      }
+   }
+
+   @Test
+   public void branchAclRejectsCommon() {
+      ArtifactId kay = ArtifactId.valueOf(DemoUsers.Kay_Jones.getId());
+      assertRejected(Response.Status.BAD_REQUEST, () -> branchEndpoint.setBranchAcl(CoreBranches.COMMON, kay, PermissionEnum.WRITE));
+   }
+
+   /**
+    * The REST client maps an error response to an exception whose message ends with the HTTP reason phrase
+    * (see JaxRsExceptions.asOseeException), so an unrelated failure such as a 500 does not count as a rejection.
+    */
+   private static void assertRejected(Response.Status expected, Runnable call) {
+      try {
+         call.run();
+      } catch (RuntimeException ex) {
+         String expectedText = "HTTP Status: " + expected.getReasonPhrase();
+         for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+            if (cause.getMessage() != null && cause.getMessage().contains(expectedText)) {
+               return;
+            }
+         }
+         throw new AssertionError("Expected " + expectedText + " but got: " + ex, ex);
+      }
+      Assert.fail("Expected the call to be rejected with " + expected.getReasonPhrase());
    }
 
    @Test

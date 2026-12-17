@@ -31,12 +31,17 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.stream.Collectors;
+import javax.ws.rs.BadRequestException;
+import javax.ws.rs.ForbiddenException;
+import javax.ws.rs.NotFoundException;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.HttpHeaders;
 import javax.ws.rs.core.Response;
 import javax.ws.rs.core.Response.Status;
 import javax.ws.rs.core.UriInfo;
 import org.eclipse.osee.activity.api.ActivityLog;
+import org.eclipse.osee.framework.core.access.AccessControlData;
+import org.eclipse.osee.framework.core.access.IAccessControlService;
 import org.eclipse.osee.framework.core.data.ArtifactId;
 import org.eclipse.osee.framework.core.data.ArtifactReadable;
 import org.eclipse.osee.framework.core.data.ArtifactToken;
@@ -66,9 +71,12 @@ import org.eclipse.osee.framework.core.data.UpdateFromParentData;
 import org.eclipse.osee.framework.core.data.ValidateCommitResult;
 import org.eclipse.osee.framework.core.enums.BranchState;
 import org.eclipse.osee.framework.core.enums.BranchType;
+import org.eclipse.osee.framework.core.enums.CoreArtifactTypes;
+import org.eclipse.osee.framework.core.enums.CoreAttributeTypes;
 import org.eclipse.osee.framework.core.enums.CoreBranches;
 import org.eclipse.osee.framework.core.enums.CoreUserGroups;
 import org.eclipse.osee.framework.core.enums.PermissionEnum;
+import org.eclipse.osee.framework.core.enums.QueryOption;
 import org.eclipse.osee.framework.core.enums.TxCurrent;
 import org.eclipse.osee.framework.core.event.OriginContext;
 import org.eclipse.osee.framework.core.model.change.ChangeItem;
@@ -95,12 +103,16 @@ import org.eclipse.osee.orcs.data.CreateBranchData;
 import org.eclipse.osee.orcs.data.TransactionReadable;
 import org.eclipse.osee.orcs.rest.internal.branch.UpdateBranchOperation;
 import org.eclipse.osee.orcs.rest.internal.ws.SseBroadcastService;
+import org.eclipse.osee.orcs.rest.model.BranchAccessInfo;
+import org.eclipse.osee.orcs.rest.model.BranchAclEntry;
+import org.eclipse.osee.orcs.rest.model.BranchAclSubject;
 import org.eclipse.osee.orcs.rest.model.BranchCommitOptions;
 import org.eclipse.osee.orcs.rest.model.BranchEndpoint;
 import org.eclipse.osee.orcs.rest.model.NewBranch;
 import org.eclipse.osee.orcs.rest.model.NewTransaction;
 import org.eclipse.osee.orcs.rest.model.Transaction;
 import org.eclipse.osee.orcs.search.BranchQuery;
+import org.eclipse.osee.orcs.search.QueryBuilder;
 import org.eclipse.osee.orcs.search.QueryFactory;
 import org.eclipse.osee.orcs.search.TransactionQuery;
 import org.eclipse.osee.orcs.transaction.TransactionBuilder;
@@ -114,6 +126,8 @@ public class BranchEndpointImpl implements BranchEndpoint {
    private final OrcsApi orcsApi;
    private final ActivityLog activityLog;
    private final OrcsBranch branchOps;
+   private static final int ACL_SUBJECT_LIMIT = 50;
+   private static final int ACL_USER_FILTER_MIN_LENGTH = 2;
    private static final String OTHER_EDIT_SQL =
       "select txs.mod_type, br.branch_id from osee_attribute att, osee_txs txs, osee_branch br where att.art_id = ? and att.gamma_id = txs.gamma_id and txs.branch_id = br.branch_id and txs.transaction_id <> br.baseline_transaction_id and txs.tx_current <> 0 and  br.branch_id <> ? and br.branch_type = ? and br.branch_state = ? AND NOT EXISTS (SELECT 1 FROM osee_txs txs1 WHERE txs1.branch_id = br.branch_id AND txs1.transaction_id = br.baseline_transaction_id AND txs1.gamma_id = txs.gamma_id AND txs1.mod_type = txs.mod_type)";
 
@@ -883,7 +897,116 @@ public class BranchEndpointImpl implements BranchEndpoint {
 
    @Override
    public void setBranchPermission(ArtifactId subject, BranchId branch, PermissionEnum permission) {
-      branchOps.setBranchPermission(subject, branch, permission);
+      // Legacy IDE path: keeps the IDE's rule (Osee Access Admin, or full access on a branch with entries).
+      Branch branchToken = requireNotCommon(branch);
+      IAccessControlService accessService = orcsApi.getAccessControlService();
+      XResultData rd = accessService.isModifyAccessEnabled(accessService.getUser(), branchToken, new XResultData());
+      if (rd.isErrors()) {
+         throw new ForbiddenException(rd.toString());
+      }
+      branchOps.setBranchPermission(getAclSubject(subject), branchToken, permission);
+   }
+
+   @Override
+   public BranchAccessInfo getEffectiveBranchAccess(BranchId branch) {
+      IAccessControlService accessService = orcsApi.getAccessControlService();
+      Branch branchToken = getBranchById(branch);
+      boolean canModifyAccess = accessService.isOseeAdmin() && CoreBranches.COMMON.notEqual(branchToken);
+      // Web-only baseline default; see docs/ai/orcs/branch-access-enforcement.md.
+      if (isUnrestrictedBaseline(branchToken, accessService)) {
+         return new BranchAccessInfo(PermissionEnum.READ, false, canModifyAccess);
+      }
+      PermissionEnum permission = accessService.getPermission(branchToken);
+      boolean canWrite =
+         accessService.hasBranchPermission(branchToken, PermissionEnum.WRITE, new XResultData()).isSuccess();
+      return new BranchAccessInfo(permission, canWrite, canModifyAccess);
+   }
+
+   private static boolean isUnrestrictedBaseline(Branch branch, IAccessControlService accessService) {
+      return branch.getBranchType().isBaselineBranch() && CoreBranches.COMMON.notEqual(branch)
+         && accessService.getAccessControlList(branch).isEmpty();
+   }
+
+   @Override
+   public List<BranchAclEntry> getBranchAcl(BranchId branch) {
+      requireOseeAdmin();
+      List<BranchAclEntry> entries = new ArrayList<>();
+      for (AccessControlData data : orcsApi.getAccessControlService().getAccessControlList(getBranchById(branch))) {
+         entries.add(
+            new BranchAclEntry(data.getSubject().getIdString(), data.getSubject().getName(), data.getPermission()));
+      }
+      return entries;
+   }
+
+   @Override
+   public void setBranchAcl(BranchId branch, ArtifactId subjectId, PermissionEnum permission) {
+      Branch branchToken = requireModifyAccess(branch);
+      if (permission == PermissionEnum.NONE || permission == PermissionEnum.USER_LOCK) {
+         throw new BadRequestException(String.format("Permission %s can not be set on a branch.", permission.getName()));
+      }
+      orcsApi.getBranchOps().setBranchPermission(getAclSubject(subjectId), branchToken, permission);
+   }
+
+   /** Idempotent: removing an entry that is already gone succeeds. */
+   @Override
+   public void removeBranchAcl(BranchId branch, ArtifactId subjectId) {
+      Branch branchToken = requireModifyAccess(branch);
+      orcsApi.getBranchOps().removeBranchPermission(subjectId, branchToken);
+   }
+
+   @Override
+   public List<BranchAclSubject> searchBranchAclSubjects(String filter) {
+      requireOseeAdmin();
+      List<BranchAclSubject> subjects = new ArrayList<>(findAclSubjects(CoreArtifactTypes.UserGroup, filter));
+      // Users are numerous, so they are only searched once the filter is specific enough.
+      if (Strings.isValid(filter) && filter.trim().length() >= ACL_USER_FILTER_MIN_LENGTH) {
+         subjects.addAll(findAclSubjects(CoreArtifactTypes.User, filter));
+      }
+      return subjects;
+   }
+
+   private List<BranchAclSubject> findAclSubjects(ArtifactTypeToken subjectType, String filter) {
+      QueryBuilder query = orcsApi.getQueryFactory().fromBranch(CoreBranches.COMMON).andIsOfType(subjectType);
+      if (Strings.isValid(filter)) {
+         query = query.and(CoreAttributeTypes.Name, filter.trim(), QueryOption.CONTAINS_MATCH_OPTIONS);
+      }
+      boolean group = CoreArtifactTypes.UserGroup.equals(subjectType);
+      return query.isOnPage(1, ACL_SUBJECT_LIMIT).asArtifactTokens().stream().map(
+         subject -> new BranchAclSubject(subject.getIdString(), subject.getName(), group)).collect(
+            Collectors.toList());
+   }
+
+   private Branch requireModifyAccess(BranchId branchId) {
+      Branch branch = requireNotCommon(branchId);
+      requireOseeAdmin();
+      return branch;
+   }
+
+   private Branch requireNotCommon(BranchId branchId) {
+      Branch branch = getBranchById(branchId);
+      if (CoreBranches.COMMON.equals(branch)) {
+         throw new BadRequestException("Access can not be set on the Common branch.");
+      }
+      return branch;
+   }
+
+   private void requireOseeAdmin() {
+      if (!orcsApi.getAccessControlService().isOseeAdmin()) {
+         throw new ForbiddenException("Viewing or changing branch access requires the Osee Admin role.");
+      }
+   }
+
+   private ArtifactToken getAclSubject(ArtifactId subjectId) {
+      ArtifactToken subject =
+         orcsApi.getQueryFactory().fromBranch(CoreBranches.COMMON).andId(subjectId).asArtifactTokenOrSentinel();
+      if (subject.isInvalid()) {
+         throw new NotFoundException(String.format("Subject %s not found", subjectId.getIdString()));
+      }
+      ArtifactTypeToken type = subject.getArtifactType();
+      if (!type.inheritsFrom(CoreArtifactTypes.User) && !type.inheritsFrom(CoreArtifactTypes.UserGroup)) {
+         throw new BadRequestException(String.format("Subject %s must be a user or user group", subject.getName()));
+      }
+      return subject;
    }
 
    @Override

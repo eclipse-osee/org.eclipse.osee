@@ -34,6 +34,7 @@ import { AttributesEditorPanelComponent } from '../attributes-editor-panel/attri
 import { RelationsEditorPanelComponent } from '../relations-editor-panel/relations-editor-panel.component';
 import { ArtifactHistoryPanelComponent } from '../artifact-history-panel/artifact-history-panel.component';
 import { ArtifactExplorerHttpService } from '../../../services/artifact-explorer-http.service';
+import { ArtifactExplorerEditAccessService } from '../../../services/artifact-explorer-edit-access.service';
 import { ArtifactExplorerTabService } from '../../../services/artifact-explorer-tab.service';
 import {
 	ArtifactChangeNotificationService,
@@ -127,6 +128,11 @@ export class ArtifactEditorComponent {
 	private branchId = computed(() => this.tab().branchId);
 	private artifactId = computed(() => this.tab().artifact.id);
 	private viewId = computed(() => this.tab().viewId);
+
+	/** Live: follows this tab's branch access, so an access change applies without reopening the tab. */
+	protected readonly editable = inject(
+		ArtifactExplorerEditAccessService
+	).editableFor(this.branchId);
 
 	/** Presence context key for this artifact on this branch. */
 	private presenceContext = computed(

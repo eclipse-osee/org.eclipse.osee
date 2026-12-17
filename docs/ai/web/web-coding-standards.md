@@ -530,6 +530,7 @@ and asserts that page-local params are gone and shared params remain (see
   - `import { UiService } from '@osee/shared/services';`
   - `uiService = inject(UiService);`
   - `this.uiService.ErrorText = "error message";`
+- For a failed server request, show a short message and put the server's reason in the collapsed details: `this.uiService.setErrorTextAndDetails('Failed to save.', summarizeServerError(err))` (`@osee/shared/utils`). Never put a raw response body in the message: server exceptions return a full Java stack trace. The shared error snackbar caps its size and scrolls, but the message should still be one line.
 
 ## Required header (top of every file)
 

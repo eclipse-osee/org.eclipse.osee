@@ -10,6 +10,7 @@
  * Contributors:
  *     Boeing - initial API and implementation
  **********************************************************************/
+export * from './ple_aware/http/branch-access.service';
 export * from './ple_aware/http/branch-info.service';
 export * from './ple_aware/http/difference-report.service';
 export * from './ple_aware/http/files.service';

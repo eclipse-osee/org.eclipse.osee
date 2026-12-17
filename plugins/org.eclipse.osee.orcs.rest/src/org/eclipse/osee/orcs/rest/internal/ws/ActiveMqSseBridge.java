@@ -444,7 +444,7 @@ public class ActiveMqSseBridge implements EventHandler, IFrameworkEventListener 
          case PURGED:
             return BranchEventGuids.PURGED;
          // REBASELINED is web-specific (a swap the desktop derives from its own granular
-         // events); it has no single desktop GUID, so it is not relayed to the desktop bus.
+         // events) and ACCESS_CHANGED is web-only; neither is relayed to the desktop bus.
          default:
             return null;
       }
