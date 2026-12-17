@@ -181,7 +181,7 @@ export class ArtifactEditorComponent {
 			const t = this.tab();
 			// If this artifact was deleted, close the tab instead of reloading
 			if (inv.changeTypes.includes('artifact_deleted')) {
-				this.tabService.removeTabByArtifactId(t.artifact.id);
+				this.tabService.removeArtifactTab(t.branchId, t.artifact.id);
 				if (!inv.isLocal) {
 					const name = t.artifact.name || t.artifact.id;
 					this.snackBar.open(

@@ -53,12 +53,18 @@ export const selectBranch = async (
 	// pipeline can coalesce or mis-time so the search never re-fires and the listbox stays empty.
 	// Per-character input drives valueChanges the way the control expects, so the query reliably
 	// runs. (`pressSequentially` is the non-deprecated replacement for `locator.type()`.)
-	await branchCombobox.click({ force: true });
-	await branchCombobox.fill('');
-	await branchCombobox.pressSequentially(branchName);
-
-	// Assert the option is present before clicking so a failure points here (search never
-	// populated) rather than at a downstream step.
-	await expect(option).toBeVisible({ timeout: 15000 });
+	//
+	// The picker rewrites the input with the current branch's name whenever that name loads, so a
+	// late load can land mid-typing and prepend it (e.g. "Branch ABranch B"), leaving no match.
+	// Re-type until the input holds exactly the name and the option shows, instead of failing.
+	await expect(async () => {
+		await branchCombobox.click({ force: true });
+		await branchCombobox.fill('');
+		await branchCombobox.pressSequentially(branchName);
+		await expect(branchCombobox).toHaveValue(branchName, { timeout: 2000 });
+		// Assert the option is present before clicking so a failure points here (search never
+		// populated) rather than at a downstream step.
+		await expect(option).toBeVisible({ timeout: 10000 });
+	}).toPass({ timeout: 30000 });
 	await option.click();
 };

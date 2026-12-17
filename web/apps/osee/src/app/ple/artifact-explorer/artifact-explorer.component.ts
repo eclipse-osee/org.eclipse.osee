@@ -32,6 +32,7 @@ import { ArtifactTabGroupComponent } from './lib/components/artifact-tab-group/a
 import { ArtifactExplorerSidebarComponent } from './lib/components/hierarchy/artifact-explorer-sidebar/artifact-explorer-sidebar.component';
 import { HierarchySection } from './lib/components/hierarchy/artifact-explorer-sidebar/artifact-explorer-sidebar.component';
 import { ArtifactExplorerTabService } from './lib/services/artifact-explorer-tab.service';
+import { ArtifactExplorerUrlStateService } from './lib/services/artifact-explorer-url-state.service';
 import { EditorDirtyService } from '@osee/shared/conflict-resolution';
 
 @Component({
@@ -45,10 +46,14 @@ import { EditorDirtyService } from '@osee/shared/conflict-resolution';
 		MatTooltip,
 	],
 	templateUrl: './artifact-explorer.component.html',
+	providers: [ArtifactExplorerUrlStateService],
 })
 export class ArtifactExplorerComponent {
 	/** Route param for the active sidebar panel. */
 	panel = input<string>('');
+
+	/** Injected so it starts syncing open tabs with the URL. */
+	private readonly _urlState = inject(ArtifactExplorerUrlStateService);
 
 	private dirtyService = inject(EditorDirtyService);
 	private tabService = inject(ArtifactExplorerTabService);

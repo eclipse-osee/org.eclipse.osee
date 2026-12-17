@@ -18,10 +18,16 @@ import {
 	UiService,
 } from '@osee/shared/services';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { tab } from '../types/artifact-explorer';
+import { artifactTab, tab } from '../types/artifact-explorer';
 import { ArtifactIconService } from './artifact-icon.service';
 import { artifactWithRelations } from '@osee/artifact-with-relations/types';
 import { map } from 'rxjs';
+
+/** An artifact is identified by branch + artifact id; the id alone repeats across branches. */
+const isArtifactTabFor = (t: tab, branchId: string, artifactId: string) =>
+	t.tabType === 'Artifact' &&
+	t.branchId === branchId &&
+	t.artifact.id === artifactId;
 
 @Injectable({
 	providedIn: 'root',
@@ -101,27 +107,47 @@ export class ArtifactExplorerTabService {
 		branchId: string,
 		viewId: string
 	) {
-		// don't open a tab for the same artifact on the same branch
-		const currentIndex = this.tabs().findIndex(
-			(existingTab) =>
-				existingTab.tabType === 'Artifact' &&
-				existingTab.branchId === branchId &&
-				existingTab.artifact?.id === artifact.id
+		const currentIndex = this.tabs().findIndex((t) =>
+			isArtifactTabFor(t, branchId, artifact.id)
 		);
 		if (currentIndex !== -1) {
 			this.SelectedIndex = currentIndex;
 			return;
 		}
 
-		this.addTab({
+		this.addTab(
+			this.buildArtifactTab(
+				artifact,
+				branchId,
+				this.branchName() ?? '',
+				viewId
+			)
+		);
+	}
+
+	buildArtifactTab(
+		artifact: artifactWithRelations,
+		branchId: string,
+		branchName: string,
+		viewId: string
+	): artifactTab {
+		return {
 			tabId: this.generateTabId(),
 			tabType: 'Artifact',
 			tabTitle: artifact.name,
 			artifact: artifact,
 			branchId: branchId,
-			branchName: this.branchName(),
+			branchName: branchName,
 			viewId: viewId,
-		});
+		};
+	}
+
+	/** Replaces all tabs at once, e.g. when restoring state from the URL. */
+	restoreTabs(tabs: tab[], selectedIndex: number) {
+		this.tabs.set(tabs);
+		this._selectedIndex.set(
+			Math.min(Math.max(0, selectedIndex), Math.max(0, tabs.length - 1))
+		);
 	}
 
 	/**
@@ -134,12 +160,17 @@ export class ArtifactExplorerTabService {
 		}
 	}
 
-	removeTabByArtifactId(artifactId: string) {
+	/** Whether this artifact is open on this branch (ids repeat across branches). */
+	isArtifactOpen(branchId: string, artifactId: string): boolean {
+		return this.tabs().some((t) =>
+			isArtifactTabFor(t, branchId, artifactId)
+		);
+	}
+
+	/** Closes the artifact's tab on this branch only, e.g. after it is deleted there. */
+	removeArtifactTab(branchId: string, artifactId: string) {
 		this.tabs.update((rows) =>
-			rows.filter(
-				(t) =>
-					!(t.tabType === 'Artifact' && t.artifact.id === artifactId)
-			)
+			rows.filter((t) => !isArtifactTabFor(t, branchId, artifactId))
 		);
 		this.clampSelectedIndex();
 	}
@@ -147,19 +178,17 @@ export class ArtifactExplorerTabService {
 	/**
 	 * Removes a single tab by its stable {@link tab.tabId}. Preferred over removing
 	 * by index when a close is deferred (e.g. awaiting an auto-save), since the
-	 * index can shift if tabs are reordered or another tab closes meanwhile. Unlike
-	 * {@link removeTabByArtifactId}, this targets exactly one tab — the same artifact
-	 * can be open on two branches, and only the clicked tab should close.
+	 * index can shift if tabs are reordered or another tab closes meanwhile.
 	 */
 	removeTabByTabId(tabId: string) {
 		this.tabs.update((rows) => rows.filter((t) => t.tabId !== tabId));
 		this.clampSelectedIndex();
 	}
 
-	updateTabTitle(artifactId: string, newTitle: string) {
+	updateTabTitle(branchId: string, artifactId: string, newTitle: string) {
 		this.tabs.update((rows) =>
 			rows.map((t) =>
-				t.tabType === 'Artifact' && t.artifact.id === artifactId
+				isArtifactTabFor(t, branchId, artifactId)
 					? {
 							...t,
 							tabTitle: newTitle,
