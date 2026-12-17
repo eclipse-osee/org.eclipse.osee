@@ -337,7 +337,11 @@ export class AttributesEditorPanelComponent {
 	private _nameSyncEffect = effect(() => {
 		const name = this.artifactResource().value()?.name;
 		if (name && name !== this.tab().artifact.name) {
-			this.tabService.updateTabTitle(this.tab().artifact.id, name);
+			this.tabService.updateTabTitle(
+				this.tab().branchId,
+				this.tab().artifact.id,
+				name
+			);
 		}
 	});
 

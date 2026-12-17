@@ -205,18 +205,10 @@ export class ArtifactSearchComponent {
 	}
 
 	selectSearchResult(artifact: artifactTokenWithIcon) {
-		if (
-			this.tabService
-				.Tabs()
-				.filter(
-					(t) =>
-						t.tabType === 'Artifact' &&
-						t.artifact.id === artifact.id
-				).length > 0
-		) {
+		const branchId = this.branchId();
+		if (branchId && this.tabService.isArtifactOpen(branchId, artifact.id)) {
 			return;
 		}
-		const branchId = this.branchId();
 		const branchType = this.branchType();
 		if (branchId && branchType && artifact.id !== '-1') {
 			this.uiService.viewId

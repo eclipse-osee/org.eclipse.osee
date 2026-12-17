@@ -1,6 +1,6 @@
 ---
-summary: "Artifact explorer architecture: layout, hierarchy, tabs, auto-saving editors, relations, history, path expansion, refresh patterns"
-tags: [artifact-explorer, attributes, gamma, history, persisted-editors, relations, hierarchy, tabs]
+summary: "Artifact explorer architecture: layout, hierarchy, tabs, URL state (panel + open tabs), auto-saving editors, relations, history, path expansion, refresh patterns"
+tags: [artifact-explorer, attributes, gamma, history, persisted-editors, relations, hierarchy, tabs, url-state]
 fileMatch: "**/ple/artifact-explorer/**,**/ArtifactWithRelations*,**/artifact-with-relations/**"
 ---
 
@@ -41,6 +41,7 @@ Root component. Manages:
 - Accessible resizable divider (`role="separator"`, `aria-orientation="vertical"`, keyboard ArrowLeft/ArrowRight) using `fromEvent` pattern
 - `window:beforeunload` guard via `EditorDirtyService` (`@osee/shared/conflict-resolution`)
 - Branch/view routing from `@Input()` setters → `UiService`
+- Provides `ArtifactExplorerUrlStateService` (component-scoped) to keep open tabs in sync with the URL — see "Open tabs live in query params" below
 
 #### Panel state lives in the `:panel` route param
 
@@ -58,6 +59,96 @@ sets the signals and navigates within the `:panel` route family; a
 > `collapsed` sentinel keeps every button a clean single-click toggle. Covered by
 > Playwright in `state-persistence.e2e-spec.ts` (open/close in one click per
 > section + switch-then-close).
+
+#### URL state and carryover scope
+
+Per `web-coding-standards.md` → "URL state and cross-page carryover", every URL
+param the explorer uses has a declared scope. The top nav merges query params
+into the next page's URL, so **page-local** params are removed when the explorer
+is left.
+
+| Param | Scope | Owner | Written when | Cleared when |
+|---|---|---|---|---|
+| `:panel` path segment (`hierarchy`/`search`/`branch`/`collapsed`) | page-local (path, cannot leak) | `ArtifactExplorerComponent` | activity-bar toggle | n/a (part of the route) |
+| `branchType`, `branchId`, `view` | **shared** | `BranchRoutedUIService`, `ViewsRoutedUiService` | branch/view picker | picker change (`view` is dropped when the branch changes) |
+| `tab` (repeated), `activeTab` | page-local | `ArtifactExplorerUrlStateService` | tab opened, closed, reordered, or selected | explorer left (`removeTabParamsOutsideExplorer`) or all tabs closed |
+
+#### Open tabs live in query params
+
+`ArtifactExplorerUrlStateService` (provided by `ArtifactExplorerComponent`)
+mirrors the open artifact tabs into the URL so a reload or shared link reopens
+them:
+
+```
+?branchId=570&view=-1&tab=a:570:200052&tab=a:3:200061&activeTab=a:3:200061
+```
+
+- `tab` repeats once per tab, in tab order. Each value is a tab key,
+  `<prefix>:<segment>[:<segment>...]`, defined in
+  `artifact-explorer-tab-key.ts`. Artifact tabs are `a:<branchId>:<artifactId>`
+  (an artifact is unique per branch). Unknown prefixes and malformed keys are
+  ignored.
+- To add a tab type: add a `tabRef` member, a codec with a new prefix, a case in
+  `toTabRef`, and a loader case in the URL service's `loadTab`. The compiler
+  flags each missing piece. Never change or reuse a prefix; a new format gets a
+  new prefix so old links still parse.
+- `activeTab` is written only when more than one tab is open.
+- Writes use `navigateByUrl(parsedTree, { replaceUrl: true })`: the parsed tree
+  keeps the toolbar outlet, and `replaceUrl` keeps tab churn out of history.
+- On load, each tab's artifact and branch are fetched, at most
+  `RESTORE_CONCURRENCY` (6) tabs at a time. Each branch is fetched once per
+  restore (`getBranchOnce`, `shareReplay` with `refCount: true`, so a hung branch
+  request is cancelled once every tab waiting on it times out). The branch gives the tab's branch name
+  and editability. Like the hierarchy and search, baselines (`branchType ===
+  '2'`) are read-only. Because the branch id comes from the URL, a restored tab is
+  also read-only when its branch is archived or not in a live state (`branchState`
+  CREATED `'0'` or MODIFIED `'1'`), e.g. committed or deleted. The server's
+  artifact payload has no `editable` flag; the client sets it. A tab still loading after
+  `RESTORE_TAB_TIMEOUT_MS` (30 s) counts as failed, and the whole restore ends at
+  `RESTORE_TOTAL_TIMEOUT_MS` (60 s), keeping the tabs loaded by then. Because
+  loads run a few at a time, per-tab timeouts alone could hold back URL sync for
+  minutes. Tabs that fail to load are dropped with one error message.
+- Tabs already open in memory (the tab service is a root singleton) are kept as
+  they are; only the link's tabs that are not open are loaded, and they are
+  placed around the open ones in link order. This resumes a restore cut off by
+  leaving the explorer. Trade-off: Back to an older explorer URL reopens tabs it
+  names that were closed since.
+- URL input is validated: ids must be canonical (`0` or no leading zeros, so one
+  artifact has one key) and at most 19 digits (ids are 64-bit), and a `view` that
+  is not a view id falls back to `-1`.
+  The same `fitTabKeys` limits used for writing (below) are applied to incoming
+  keys, so a crafted link can trigger at most `MAX_URL_TABS` × 2 requests;
+  dropped keys are counted in the error message.
+- Restored tabs appear one by one as they load (`addRestoredTab`), each placed
+  after the restored tabs that come before it in the link, so a slow tab does not
+  hide the others. Tabs the user opens meanwhile are kept as they are, a tab they
+  already opened is not added twice, and a restored tab they close is not brought
+  back. The link's `activeTab` is selected only while every open tab is one the
+  link names and the selection has not changed since the restore started. URL
+  writes resume once the whole restore finishes.
+- URL writes ignore a rejected navigation: the URL stays as it was, and the next
+  tab change retries the write.
+- Limits: at most `MAX_URL_TABS` (50) tabs, and tab keys share a
+  `MAX_TAB_PARAM_LENGTH` budget (4000 chars) to stay under common ~8 KB
+  proxy/server URL limits. `fitTabKeys` keeps keys in tab order while they fit
+  both limits; a key that doesn't fit
+  stays open but is left out of the URL, and a snackbar says so once per change
+  in the omitted set. Large multi-artifact tabs (e.g. a future table tab) get
+  this for free; compression or a server-saved selection under a new prefix are
+  the upgrade paths if real selections exceed it.
+- Leaving the explorer drops `tab`/`activeTab` from the next page's URL (the top
+  nav merges query params; branch params are meant to carry over, tab params are
+  explorer-only). Tabs stay open in memory and are written back on return; Back
+  returns to the explorer URL with its tabs. Exception: if the explorer is left
+  while a link's tabs are still loading, the params are kept (the unloaded tabs
+  exist only in the URL), so Back loads the ones still missing. The explorer re-creating itself
+  (base path <-> `:panel`) is not treated as leaving.
+- Covered end to end by `tab-url-state.e2e-spec.ts` (write/reload, cross-branch
+  link, close-all, bad keys, leaving the explorer, branch-scoped hierarchy
+  highlight).
+- Plain readable params, not a hash: ids are short, the URL stays debuggable,
+  and nothing needs a server-side store. One `view` param applies to all
+  restored tabs.
 
 ## Visual Design
 
@@ -131,6 +222,7 @@ Each instance renders one level of the tree. Key behavior:
 - **Context menu**: Right-click opens `ArtifactOperationsContextMenuComponent` (create child, delete, publish).
 - **Drag**: Each artifact row is `cdkDrag` for drop into relations editor.
 - **Tab open**: Double-click (or single click) calls `tabService.addArtifactTab(artifact)`.
+- **Open highlight**: a row is shown in the primary color when `tabService.isArtifactOpen(hierarchyBranchId, artifactId)` is true, i.e. the artifact is open **on the branch the hierarchy is showing**. The same artifact open on another branch does not highlight (ids repeat across branches).
 
 ### Expand State Service: `ArtifactHierarchyArtifactsExpandedService`
 
@@ -152,13 +244,21 @@ Signal-based tree expansion tracking:
 Manages open editor tabs:
 - `tabs` — a `signal<tab[]>`. A `branchChanges$` subscription (`BranchChangeEventService`) closes tabs on branches that are `committed`/`deleted`/`purged` (`removeTabsByBranchId`) and re-points them on `rebaselined` (`repointTabsToBranch`) — all via the SSE branch-event path (GET-on-notify)
 - `addArtifactTab(artifact)` — deduplicates by artifact ID + branch; focuses existing tab if already open
-- `removeTab(index)` / `removeTabByArtifactId(id)` — close tabs
-- `updateTabTitle(artifactId, newTitle)` — syncs tab title when artifact name is edited
+- **An artifact is identified by branch + artifact id.** Ids repeat across branches, so every
+  artifact lookup takes both: `isArtifactOpen(branchId, artifactId)` (hierarchy highlight,
+  search dedupe), `removeArtifactTab(branchId, artifactId)` (after a delete on that branch),
+  `updateTabTitle(branchId, artifactId, newTitle)` (after a rename). Matching on id alone
+  highlighted, closed, or renamed same-id tabs on other branches.
+- `removeTabByTabId(tabId)` — closes exactly one tab (user close)
+- `buildArtifactTab(artifact, branchId, branchName, viewId)` — builds a tab; `addArtifactTabOnBranch` uses the current branch name, URL restore passes each tab's own branch name
+- `restoreTabs(tabs, selectedIndex)` — replaces all tabs at once (URL restore); the index is clamped into range
 - `onTabDropped(event)` — reorder tabs via `CdkDragDrop`
 - Tabs are draggable and closable (with dirty guard)
 - Tab names truncate at 20 characters with `...` and show a tooltip with the full name on hover
 
 ### Type: `tab` (currently just `artifactTab`)
+
+`TabType` also lists `'ChangeReport'` and `'MarkdownEditor'`, but no such tabs exist yet. A new tab type needs a URL key codec (see "Open tabs live in query params").
 
 ```typescript
 type artifactTab = {
@@ -324,6 +424,9 @@ Optional metadata fields (`name?`, `storeType?`, `multiplicity?`, `gammaId?`, `e
 | Expand state service | `web/.../services/artifact-hierarchy-artifacts-expanded.service.ts` |
 | Path service | `web/.../services/artifact-hierarchy-path.service.ts` |
 | Tab service | `web/.../services/artifact-explorer-tab.service.ts` |
+| URL state service (open tabs ↔ URL) | `web/.../services/artifact-explorer-url-state.service.ts` |
+| Tab key format (per-type codecs) | `web/.../services/artifact-explorer-tab-key.ts` |
+| URL state e2e | `web/apps/osee/playwright/specs/artifact-explorer/tests/tab-url-state.e2e-spec.ts` |
 | HTTP service | `web/.../services/artifact-explorer-http.service.ts` |
 | Dirty tracking service | `web/.../services/artifact-editor-dirty.service.ts` |
 | Editor component | `web/.../editor/artifact-editor/artifact-editor.component.ts` |
