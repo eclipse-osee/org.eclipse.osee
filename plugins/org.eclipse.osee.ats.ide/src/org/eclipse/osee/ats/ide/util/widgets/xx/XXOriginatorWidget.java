@@ -102,7 +102,9 @@ public class XXOriginatorWidget extends XXUserTokenWidget {
             AtsAttributeTypes.CreatedBy, "");
          if (Strings.isValid(userId)) {
             UserToken userTok = OseeApiService.userSvc().getUserByUserId(userId);
-            setSelected(userTok, false);
+            if (userTok != null) {
+               setSelected(userTok, false);
+            }
          }
       }
    }

@@ -63,7 +63,7 @@ public class TxModule {
    public TxDataStore createTransactionStore(DataLoaderFactory dataLoaderFactory, QueryEngineIndexer indexer,
       OrcsTokenService tokenService) {
       final TransactionProcessorProviderImpl processors = new TransactionProcessorProviderImpl();
-      processors.add(TxWritePhaseEnum.BEFORE_TX_WRITE, new ComodificationCheck(dataLoaderFactory));
+      processors.add(TxWritePhaseEnum.BEFORE_TX_WRITE, new ComodificationCheck(dataLoaderFactory, jdbcClient));
       processors.add(TxWritePhaseEnum.AFTER_TX_WRITE, new TransactionIndexer(logger, indexer, tokenService));
       return new TxDataStore() {
 
