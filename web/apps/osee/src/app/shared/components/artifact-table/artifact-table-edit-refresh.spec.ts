@@ -11,13 +11,19 @@
  *     Boeing - initial API and implementation
  **********************************************************************/
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ApplicationRef, Component, input, output } from '@angular/core';
+import {
+	ApplicationRef,
+	Component,
+	getDebugNode,
+	input,
+	output,
+} from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import {
 	HttpTestingController,
 	provideHttpClientTesting,
 } from '@angular/common/http/testing';
-import { FormsModule } from '@angular/forms';
+import { FormsModule, NgModel } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatOption } from '@angular/material/core';
 import {
@@ -51,6 +57,7 @@ import {
 	artifactChangeEvent,
 	SseEventService,
 } from '@osee/shared/services/network';
+import { ConflictResolutionBannerComponent } from '@osee/shared/conflict-resolution';
 import { transactionResultMock } from '@osee/transactions/testing';
 import { transaction } from '@osee/transactions/types';
 import { BehaviorSubject, Observable, of, Subject } from 'rxjs';
@@ -265,9 +272,9 @@ describe('ArtifactTableComponent value edit -> save -> cell refresh', () => {
 		vi.stubGlobal(
 			'ResizeObserver',
 			class {
-				observe() {}
-				unobserve() {}
-				disconnect() {}
+				observe = vi.fn();
+				unobserve = vi.fn();
+				disconnect = vi.fn();
 			}
 		);
 		txCounter = 0;
@@ -381,9 +388,9 @@ describe('ArtifactTableComponent value edit -> save -> cell refresh', () => {
 	 * Leave the field like a browser does: `blur` and `focusout` are separate tasks with change
 	 * detection after each, so the value commit reaches the input before the focus change.
 	 */
-	const blurField = (field: HTMLInputElement) => {
+	const blurField = async (field: HTMLInputElement) => {
 		field.dispatchEvent(new Event('blur'));
-		tick();
+		await advance(20);
 		field.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
 		tick();
 	};
@@ -405,7 +412,7 @@ describe('ArtifactTableComponent value edit -> save -> cell refresh', () => {
 	it('text: saves on blur with the dialog open and updates the cell', async () => {
 		await openDialog('Description');
 		const field = typeText('new text');
-		blurField(field);
+		await blurField(field);
 		await advance(1100); // focus-lost input debounces its commit
 		const tx = commitPendingTx(TEXT_TYPE);
 		expect(tx.branch).toBe(TABLE_BRANCH);
@@ -513,9 +520,14 @@ describe('ArtifactTableComponent value edit -> save -> cell refresh', () => {
 
 	it('enumeration: saves the selected option and updates the cell', async () => {
 		await openDialog('Status');
-		// The mat-select's (ngModelChange) handler.
-		dialogEditor().onValueChange('Closed');
-		tick();
+		// Emit the select's ngModelChange exactly as choosing an option does, so the editor
+		// template's binding is exercised. (Opening the real panel needs a full MutationObserver,
+		// which this test DOM does not provide.)
+		const select = overlay().querySelector(
+			'mat-dialog-container mat-select'
+		) as HTMLElement;
+		getDebugNode(select)?.injector.get(NgModel).viewToModelUpdate('Closed');
+		await advance(100);
 		const tx = commitPendingTx(ENUM_TYPE);
 		expect(tx.branch).toBe(TABLE_BRANCH);
 		expect(tx.modifyArtifacts[0].setAttributes?.[0]).toMatchObject({
@@ -546,7 +558,7 @@ describe('ArtifactTableComponent value edit -> save -> cell refresh', () => {
 	it('keeps the dialog showing the refreshed value after a save', async () => {
 		await openDialog('Description');
 		const field = typeText('kept text');
-		blurField(field);
+		await blurField(field);
 		await advance(1100);
 		commitPendingTx(TEXT_TYPE);
 		await advance(150);
@@ -558,5 +570,89 @@ describe('ArtifactTableComponent value edit -> save -> cell refresh', () => {
 				) as HTMLInputElement
 			).value
 		).toBe('kept text');
+	});
+
+	describe('another user changes the same attribute while the dialog has unsaved input', () => {
+		/** Server state after the other user's commit, plus the event the server broadcasts. */
+		const otherUserChangesText = (value: string) => {
+			serverRow = {
+				...serverRow,
+				attributes: serverRow.attributes.map((a) =>
+					String(a.typeId) === TEXT_TYPE
+						? { ...a, value, gammaId: '9' as `${number}` }
+						: a
+				),
+			};
+			sseChanges$.next({
+				branchId: TABLE_BRANCH,
+				artifactIds: [ROW_ID],
+				transactionId: '7000',
+				userId: 'other-user',
+				changeTypes: ['attribute_modified'],
+				associatedUsers: [],
+				changedAttributeTypeIds: [TEXT_TYPE],
+				originId: 'another-users-origin',
+			});
+		};
+		const field = () =>
+			overlay().querySelector(
+				'mat-dialog-container input'
+			) as HTMLInputElement;
+
+		it('keeps the user input, shows the conflict banner, blocks saving and closing, and still updates the cell', async () => {
+			const ref = await openDialog('Description');
+			typeText('my unsaved text');
+			otherUserChangesText('their text');
+			await advance(200);
+			// The table shows the server value; the dialog keeps the user's input.
+			expect(visibleCell('Description')).toBe('their text');
+			expect(field().value).toBe('my unsaved text');
+			expect(overlay().textContent).toContain(
+				'Another user changed this attribute'
+			);
+			// Leaving the field or pressing Escape must not save or drop the input.
+			await blurField(field());
+			await advance(1100);
+			document.body.dispatchEvent(
+				new KeyboardEvent('keydown', {
+					key: 'Escape',
+					keyCode: 27,
+					bubbles: true,
+				} as KeyboardEventInit)
+			);
+			await advance(300);
+			http.expectNone(`${apiURL}/orcs/txs`);
+			expect(ref.getState()).toBe(MatDialogState.OPEN);
+			expect(field().value).toBe('my unsaved text');
+		});
+
+		it('discard drops the input and shows the other user value', async () => {
+			await openDialog('Description');
+			typeText('my unsaved text');
+			otherUserChangesText('their text');
+			await advance(200);
+			(
+				overlay().querySelector(
+					'button[aria-label="Discard local changes"]'
+				) as HTMLButtonElement
+			).click();
+			await advance(200);
+			expect(overlay().textContent).not.toContain(
+				'Another user changed this attribute'
+			);
+			expect(field().value).toBe('their text');
+			http.expectNone(`${apiURL}/orcs/txs`);
+		});
+
+		it('does not flag a conflict when there is no unsaved input', async () => {
+			await openDialog('Description');
+			otherUserChangesText('their text');
+			await advance(200);
+			expect(overlay().textContent).not.toContain(
+				'Another user changed this attribute'
+			);
+			expect(field().value).toBe('their text');
+			expect(visibleCell('Description')).toBe('their text');
+		});
 	});
 });

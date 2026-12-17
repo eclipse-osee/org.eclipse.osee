@@ -66,7 +66,30 @@ Files:
 - Local saves feed the same stream through `emitLocalChange`, so the acting tab refreshes too.
 - Sort, filter, column order and widths survive a refetch: `artifactTypeIds` has an `equal`
   function so a row refetch does not refetch type metadata, and the `columns` linkedSignal
-  keeps the previous order for keys still present and appends new keys.
+  keeps the previous order for keys still present and appends new keys. An open edit dialog stays
+  open (it reads the live row).
+- Three sources reach the same `forBranch` filter, with no table-specific handling:
+  - **This tab's own save**: `TransactionService.performMutation` -> `emitLocalChange`
+    (`isLocal: true`). Only emitted once this tab receives the `/orcs/txs` response, so a save
+    request must not be cancelled (see "Save requests outlive the dialog" below). The server's
+    echo of it carries this tab's `originId` and is dropped by `OriginAwareEventStream`.
+  - **Another tab of this browser**: the server broadcast reaches the SSE leader tab, which relays
+    it over `BroadcastChannel`; its `originId` is the other tab's, so it passes.
+  - **Another user / server session**: the server broadcast (`ArtifactChangeMessage`: `branchId`,
+    `artifactIds`, `transactionId`, `changeTypes`, `changedAttributeTypeIds`, `originId`, all
+    strings) is delivered the same way. The table only compares `branchId` and artifact id (both
+    strings on both sides) and does not filter by view, change type or attribute type, so any
+    attribute change on a shown row refetches it.
+- **Verified by unit tests** (`artifact-table-live-refresh.spec.ts`, real
+  `ArtifactChangeNotificationService`, faked SSE transport and loader): local, other-tab and
+  other-user events (exact server shape, and the older shape without optional fields) update the
+  visible cell; the own echo is ignored; other artifacts/branches are ignored; only the changed row
+  is refetched; reconnect reloads all rows. `artifact-table-edit-refresh.spec.ts` drives a real
+  dialog edit through `TransactionService` to `POST /orcs/txs` (HTTP faked) and asserts the cell.
+- **Not verifiable without two live sessions**: that the server actually broadcasts the commit to
+  another session's SSE connection, and the leader/follower `BroadcastChannel` relay in a real
+  browser. `playwright/specs/artifact-table/tests/artifact-table-real-time.e2e-spec.ts` covers this
+  with two users against a live backend (lists cleanly; not run here).
 
 ## Default column model
 
@@ -173,7 +196,7 @@ The explorer sets `editable` from the branch type (`working` -> true) when openi
   mandatory dialog standards (title with icon, `tw-pt-4` content, stroked Done button) and provides
   `PendingAttributeValuesService` (editor-scoped). Title: edit icon, attribute type name, artifact
   name (the group header already shows the count).
-- **Dialog data**: `{ artifactId, artifactName, applicability, typeId, template, row, branchId }`.
+- **Dialog data**: `{ artifactId, artifactName, applicability, typeId, template, row, branchId, viewId }`.
   `row` is a `Signal` over the table's live `data()` (`rowById`), the same signal SSE refetches and
   local saves write. The dialog derives its instances from it (filtered by type, ordered by id,
   enriched with the type template), so an add or delete updates the dialog and the table cell
@@ -207,10 +230,31 @@ The explorer sets `editable` from the branch type (`working` -> true) when openi
   bound to the dialog's live `branchId()` so edits target the table's current branch. The explorer's
   behavior is unchanged.
 - **Flush on close**: text and markdown commit on a debounced blur, which a closing dialog would
-  lose. The editor's public `saveNow()` flushes immediately, and the dialog calls it on EVERY
-  instance editor (`viewChildren`) on Done and on `beforeClosed()` (backdrop click, Escape). Dirty
-  and pending tracking is per instance id, so add/delete never touch other editors' unsaved edits;
-  deleting an instance discards its own pending edit.
+  lose. The editor's public `saveNow()` flushes immediately, and the dialog calls it once on EVERY
+  instance editor (`viewChildren`) from `beforeClosed()`, which fires for Done, backdrop click and
+  Escape (Done only calls `close()`; flushing there too sent a duplicate save with the same gamma).
+  Dirty and pending tracking is per instance id, so add/delete never touch other editors' unsaved
+  edits; deleting an instance discards its own pending edit.
+- **Save requests outlive the dialog**: the editor's save subscription is not tied to the editor's
+  `DestroyRef`. Closing the dialog right after the flush used to cancel the `/orcs/txs` request; the
+  server could still commit it, but this tab never saw the response, so no local change event was
+  emitted and the server echo was dropped as this tab's own, leaving the cell stale.
+- **Enumeration saves**: the editor's `mat-select` calls `onEnumChange` (atomic: mark dirty and save,
+  like the boolean toggle). It used to call `onValueChange`, whose stale-commit guard drops commits
+  from fields that are not already dirty; a select never marks itself dirty first, so every enum
+  pick was dropped. This affected the explorer's attribute editor too.
+- **Concurrent edit by another user**: the dialog uses the shared `ConflictController`
+  (`@osee/shared/conflict-resolution`) on `forArtifact(branchId, artifactId)` filtered to its
+  attribute type (or events without `changedAttributeTypeIds`). A remote (`!isLocal`) change while an
+  instance editor is dirty sets `conflicted`: the dialog freezes the instances it shows at the
+  pre-change row (`conflictBaseRow`) so the user's input stays visible, passes `conflicted` to each
+  editor (saves and the blur commit are suppressed), shows `osee-conflict-resolution-banner`, and
+  blocks Done, backdrop/Escape (`disableClose`), add and delete. The table cell updates to the
+  other user's value as usual. Resolve opens the shared resolution dialog (fetches the row through
+  `ArtifactLoaderService` on the live branch/view and commits with the branch override); Discard
+  clears the edits and shows the latest row. A remote change with no unsaved input simply updates
+  the dialog. Unit-tested in `artifact-table-edit-refresh.spec.ts`; the full resolve dialog flow is
+  covered by the shared module's own specs, not re-tested here.
 - **Attribute resolution**: `validAttributeType` carries the type's full attribute `template`;
   `resolveEditableTemplate` passes it (or the first existing instance's metadata) to the dialog.
 - **Relocation**: the editor moved to `shared/components/persisted-artifact-attribute-editor/`
@@ -263,6 +307,13 @@ markdown, the `sections` list in `artifact-table.component.ts` and this doc in s
   in another hierarchy component) gets key `/<id>`, is not reached from `/197818`, and does not
   contribute to `visibleOrder`.
 - N requests load N artifacts (no batch-by-id endpoint).
+- `FocusLostInputComponent` commits on blur through a `debounceTime`/`sample` chain. If Angular event
+  coalescing were enabled in `main.ts`, `blur` and `focusout` could be handled in one change-detection
+  pass and the commit dropped. The app does not enable it today. The `blurField` helper in
+  `artifact-table-edit-refresh.spec.ts` runs change detection between the two events, so it would not
+  catch this. Out of scope (shared component).
+- The two-user Playwright spec (`artifact-table-real-time.e2e-spec.ts`) is only listed, never run: no
+  backend was available. Run it against a live server before relying on the cross-user path.
 
 ## Deferred work
 
@@ -280,10 +331,16 @@ markdown, the `sections` list in `artifact-table.component.ts` and this doc in s
 ## Tests
 
 - Unit (Vitest): `artifact-table-cells.spec.ts`, `artifact-table-column.spec.ts`, `artifact-table-rows.spec.ts`,
-  `artifact-table.component.spec.ts`, `attribute-edit-dialog/attribute-edit-dialog.component.spec.ts`,
+  `artifact-table.component.spec.ts`, `artifact-table-live-refresh.spec.ts`,
+  `artifact-table-edit-refresh.spec.ts`, `attribute-edit-dialog/attribute-edit-dialog.component.spec.ts`,
   and `lib/services/artifact-hierarchy-selection.service.spec.ts` in the explorer.
+  `artifact-table-edit-refresh.spec.ts` uses real timers: under fake timers the focus-lost input's
+  `toObservable`/`debounceTime`/`sample` chain never commits. Its `blurField` lets change detection
+  run between `blur` and `focusout` (as Zone does per event in the app); if both are flushed in one
+  pass the focus debounce can fire before the value debounce and the blur commit is lost.
 - E2E (Playwright): project `Artifact Table Tests`, `playwright/specs/artifact-table/tests/artifact-table.e2e-spec.ts`
-  (multi-select + Open in Table, sort, filter, ctrl-click edit and save, add/delete an attribute instance).
+  (multi-select + Open in Table, sort, filter, ctrl-click edit and save, add/delete an attribute instance)
+  and `artifact-table-real-time.e2e-spec.ts` (two users: a rename in one session updates the other's table).
 
 ## Conventions
 
