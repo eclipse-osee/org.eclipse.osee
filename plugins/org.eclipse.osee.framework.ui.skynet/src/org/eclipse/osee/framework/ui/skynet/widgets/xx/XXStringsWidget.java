@@ -15,14 +15,11 @@ package org.eclipse.osee.framework.ui.skynet.widgets.xx;
 
 import java.util.Collection;
 import java.util.List;
-import org.eclipse.jface.viewers.ViewerComparator;
 import org.eclipse.osee.framework.core.data.AttributeTypeToken;
-import org.eclipse.osee.framework.core.data.DisplayHint;
 import org.eclipse.osee.framework.core.widget.WidgetId;
 import org.eclipse.osee.framework.core.widget.XOption;
 import org.eclipse.osee.framework.core.widget.validate.IValueValidator;
 import org.eclipse.osee.framework.core.widget.validate.XXNoOpValidator;
-import org.eclipse.osee.framework.ui.plugin.util.NoOpViewerComparator;
 import org.eclipse.osee.framework.ui.skynet.widgets.XWidget;
 import org.osgi.service.component.annotations.Component;
 
@@ -92,19 +89,6 @@ public class XXStringsWidget extends XXAbstractBaseXWidget<String> {
    @Override
    protected IValueValidator getValidator() {
       return XXNoOpValidator.instance;
-   }
-
-   //////////////////////////////////////////
-   // Refresh / Lifecycle
-   //////////////////////////////////////////
-
-   @Override
-   protected ViewerComparator getComparator() {
-      if (getAttributeType().isValid() && getAttributeType().hasDisplayHint(DisplayHint.InOrder)) {
-         // Do not sort, use enum as supplied to dialogs
-         return NoOpViewerComparator.instance;
-      }
-      return super.getComparator();
    }
 
    //////////////////////////////////////////

@@ -15,9 +15,7 @@ package org.eclipse.osee.framework.ui.skynet.widgets.xx;
 
 import java.util.Collection;
 import java.util.Collections;
-import org.eclipse.jface.viewers.ViewerComparator;
 import org.eclipse.osee.framework.core.data.ArtifactToken;
-import org.eclipse.osee.framework.core.data.DisplayHint;
 import org.eclipse.osee.framework.core.enums.CoreAttributeTypes;
 import org.eclipse.osee.framework.core.enums.CoreBranches;
 import org.eclipse.osee.framework.core.widget.WidgetId;
@@ -28,7 +26,6 @@ import org.eclipse.osee.framework.jdk.core.result.XResultData;
 import org.eclipse.osee.framework.jdk.core.result.XResultData.Type;
 import org.eclipse.osee.framework.skynet.core.artifact.Artifact;
 import org.eclipse.osee.framework.skynet.core.artifact.search.ArtifactQuery;
-import org.eclipse.osee.framework.ui.plugin.util.NoOpViewerComparator;
 import org.eclipse.osee.framework.ui.skynet.widgets.XWidget;
 import org.osgi.service.component.annotations.Component;
 
@@ -107,19 +104,6 @@ public class XXStringsEnumArtWidget extends XXAbstractBaseXWidget<String> {
    @Override
    protected IValueValidator getValidator() {
       return XXNoOpValidator.instance;
-   }
-
-   //////////////////////////////////////////
-   // Refresh / Lifecycle
-   //////////////////////////////////////////
-
-   @Override
-   protected ViewerComparator getComparator() {
-      if (getAttributeType().isValid() && getAttributeType().hasDisplayHint(DisplayHint.InOrder)) {
-         // Do not sort, use enum as supplied to dialogs
-         return NoOpViewerComparator.instance;
-      }
-      return super.getComparator();
    }
 
    //////////////////////////////////////////

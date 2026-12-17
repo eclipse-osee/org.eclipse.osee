@@ -31,7 +31,7 @@ public class DisplayHint extends NamedIdBase {
    public static final DisplayHint IndexBased = new DisplayHint(7L, "IndexBased Search");
    public static final DisplayHint DisplaySizeLimited = new DisplayHint(8L, "Display Size Limited");
    // Sort by code-configured order vs alphabetical
-   public static final DisplayHint InOrder = new DisplayHint(9L, "In-Order");
+   public static final DisplayHint SortNone = new DisplayHint(9L, "Do not sort selectable items in list");
 
    public static final DisplayHint Common = new DisplayHint(77L, "Common Branch"); // Reference is on Common Branch
 

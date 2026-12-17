@@ -21,9 +21,11 @@ import org.eclipse.osee.framework.core.data.AttributeId;
 import org.eclipse.osee.framework.core.data.BranchId;
 import org.eclipse.osee.framework.core.data.GammaId;
 import org.eclipse.osee.framework.core.data.RelationId;
+import org.eclipse.osee.framework.core.data.TransactionId;
 import org.eclipse.osee.framework.core.executor.HasCancellation;
 import org.eclipse.osee.framework.jdk.core.type.Id;
 import org.eclipse.osee.framework.jdk.core.type.OseeStateException;
+import org.eclipse.osee.jdbc.JdbcClient;
 import org.eclipse.osee.jdbc.SqlTable;
 import org.eclipse.osee.orcs.OrcsSession;
 import org.eclipse.osee.orcs.core.ds.BranchCategoryData;
@@ -43,10 +45,14 @@ import org.eclipse.osee.orcs.search.ds.RelationData;
  */
 public class ComodificationCheck implements TransactionProcessor {
 
-   private final DataLoaderFactory dataLoader;
+   private static final String SELECT_TX_COMMENT = "select osee_comment from osee_tx_details where transaction_id = ?";
 
-   public ComodificationCheck(DataLoaderFactory dataLoader) {
+   private final DataLoaderFactory dataLoader;
+   private final JdbcClient jdbcClient;
+
+   public ComodificationCheck(DataLoaderFactory dataLoader, JdbcClient jdbcClient) {
       this.dataLoader = dataLoader;
+      this.jdbcClient = jdbcClient;
    }
 
    @Override
@@ -85,13 +91,49 @@ public class ComodificationCheck implements TransactionProcessor {
          return relations.keySet();
       }
 
-      private void checkCoModified(OrcsData was, OrcsData is) {
+      private void checkCoModified(OrcsData<?> was, OrcsData<?> is) {
          if (was != null && is != null) {
             if (was.getVersion().getTransactionId().notEqual(is.getVersion().getTransactionId())) {
                // TX_TODO can collect and then error with all data that was co-modified but for now just exception on first error
-               throw new OseeStateException("Comodification error");
+               throw new OseeStateException(
+                  "Comodification error: %s was modified by another transaction after being loaded.%n  In database: %s%n  Built from: %s",
+                  describe(was), describeVersion(was), describeVersion(is));
             }
          }
+      }
+
+      private String describeVersion(OrcsData<?> data) {
+         TransactionId txId = data.getVersion().getTransactionId();
+         return String.format("transaction [%s] gamma [%s] comment [%s]", txId.getIdString(),
+            data.getVersion().getGammaId().getIdString(), getTxComment(txId));
+      }
+
+      /**
+       * Debug only; must never mask the comodification error, so any failure is reported in the text.
+       */
+      private String getTxComment(TransactionId txId) {
+         try {
+            return jdbcClient.fetch("not found", SELECT_TX_COMMENT, txId.getId());
+         } catch (Exception ex) {
+            return "unable to read comment: " + ex.getMessage();
+         }
+      }
+
+      private String describe(OrcsData<?> data) {
+         if (data instanceof AttributeData) {
+            AttributeData<?> attr = (AttributeData<?>) data;
+            return String.format("attribute [%s] type [%s] on artifact [%s]", attr.getIdString(), attr.getType(),
+               attr.getArtifactId());
+         }
+         if (data instanceof RelationData) {
+            RelationData rel = (RelationData) data;
+            return String.format("relation [%s] type [%s] artifactA [%s] artifactB [%s]", rel.getIdString(),
+               rel.getType(), rel.getArtifactIdA(), rel.getArtifactIdB());
+         }
+         if (data instanceof ArtifactData) {
+            return String.format("artifact [%s]", ((ArtifactData) data).toStringWithId());
+         }
+         return String.valueOf(data);
       }
 
       @Override

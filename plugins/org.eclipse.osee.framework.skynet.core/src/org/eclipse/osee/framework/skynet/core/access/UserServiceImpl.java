@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Level;
 import org.eclipse.osee.framework.core.ApiKeyApi;
 import org.eclipse.osee.framework.core.client.ClientSessionManager;
 import org.eclipse.osee.framework.core.data.ArtifactToken;
@@ -43,6 +44,7 @@ import org.eclipse.osee.framework.jdk.core.type.PropertyStore;
 import org.eclipse.osee.framework.jdk.core.util.Collections;
 import org.eclipse.osee.framework.jdk.core.util.Lib;
 import org.eclipse.osee.framework.jdk.core.util.OseeProperties;
+import org.eclipse.osee.framework.logging.OseeLog;
 import org.eclipse.osee.framework.skynet.core.OseeApiService;
 import org.eclipse.osee.framework.skynet.core.artifact.Artifact;
 import org.eclipse.osee.framework.skynet.core.artifact.search.ArtifactQuery;
@@ -93,11 +95,16 @@ public class UserServiceImpl implements UserService {
     */
    public List<IUserGroupArtifactToken> getUserGrps() {
       if (userGrps == null) {
-         userGrps = new ArrayList<>();
+         // Current user is null until users finish loading; do not cache so groups resolve on a later call
+         if (getCurrentUser() == null) {
+            return new ArrayList<>();
+         }
+         List<IUserGroupArtifactToken> loadedGrps = new ArrayList<>();
          Artifact userArt = OseeApiService.userArt();
          for (Artifact userGrp : userArt.getRelatedArtifacts(CoreRelationTypes.Users_Artifact)) {
-            userGrps.add(new UserGroupImpl(userGrp));
+            loadedGrps.add(new UserGroupImpl(userGrp));
          }
+         userGrps = loadedGrps;
       }
       return userGrps;
    }
@@ -150,17 +157,35 @@ public class UserServiceImpl implements UserService {
       return currentUser;
    }
 
-   private void ensureLoaded() {
+   /**
+    * Synchronized so a second thread waits for the user load instead of seeing the empty maps while loading is true.
+    * Re-entry from the loading thread is allowed and still sees loading == true.
+    */
+   private synchronized void ensureLoaded() {
       if (!loading && users.isEmpty()) {
          loading = true;
-         users = new ArrayList<>();
-         for (UserToken tok : ServiceUtil.getOseeClient().getOrcsUserEndpoint().get().getUsers()) {
-            OseeUser user = new OseeUserImpl(tok);
-            users.add(user);
-            idToUser.put(user.getId(), user);
-            userIdToUser.put(tok.getUserId(), user);
+         try {
+            // Fill locals and publish only on success so a failure part way through does not leave a partial cache
+            List<OseeUser> loadedUsers = new ArrayList<>();
+            Map<Long, OseeUser> loadedIdToUser = new HashMap<>();
+            Map<String, OseeUser> loadedUserIdToUser = new HashMap<>();
+            for (UserToken tok : ServiceUtil.getOseeClient().getOrcsUserEndpoint().get().getUsers()) {
+               try {
+                  OseeUser user = new OseeUserImpl(tok);
+                  loadedUsers.add(user);
+                  loadedIdToUser.put(user.getId(), user);
+                  loadedUserIdToUser.put(tok.getUserId(), user);
+               } catch (Exception ex) {
+                  // One bad user must not prevent the others from loading
+                  OseeLog.logf(UserServiceImpl.class, Level.SEVERE, ex, "Error loading user [%s]", tok.toStringWithId());
+               }
+            }
+            idToUser.putAll(loadedIdToUser);
+            userIdToUser.putAll(loadedUserIdToUser);
+            users = loadedUsers;
+         } finally {
+            loading = false;
          }
-         loading = false;
       }
    }
 
