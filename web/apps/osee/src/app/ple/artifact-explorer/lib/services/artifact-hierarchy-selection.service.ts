@@ -54,9 +54,6 @@ export class ArtifactHierarchySelectionService {
 	/** The id used as the start point for the next shift-click range select. */
 	private _anchorId = signal<string | undefined>(undefined);
 
-	/** Read-only view of the selected ids. */
-	readonly selected = this._selected.asReadonly();
-
 	/** Selected ids as an array, in insertion order. */
 	readonly selectedIds = computed(() => [...this._selected()]);
 

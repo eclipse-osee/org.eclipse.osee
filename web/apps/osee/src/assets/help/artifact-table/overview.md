@@ -43,9 +43,11 @@ When the table is editable (opened against a working branch) and the column meta
 If another user changes the same attribute while you have an unsaved change in the dialog, the dialog keeps what you typed and shows a warning instead of saving over their change. Use the warning's resolve button to compare the two values and pick one, or its discard button to drop your change and see theirs. The dialog stays open until you do one of these.
 
 ## Attributes with multiple values
+
 Some attributes can hold several values on one artifact. The table keeps one column per attribute and shows all of the values in the cell, separated by "; ". When a cell has more than one value, a small number after the text shows how many values there are, even if the text is cut off. Hover the cell to see each value on its own line. Sorting uses the combined text.
 
 Ctrl-click such a cell to edit every value in one dialog:
+
 - **Add Value** adds another value, pre-filled with the attribute's default. It only appears when the attribute allows another value; an attribute that holds at most one value only offers it while it is empty.
 - The remove button next to a value deletes it immediately, without asking for confirmation. It is disabled (hover for the reason) for the Name, and for the last value of an attribute that requires at least one.
 - An attribute with no values shows "No values." and, where allowed, **Add Value**.

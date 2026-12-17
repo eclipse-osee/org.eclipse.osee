@@ -93,6 +93,7 @@ Files:
   relay).
 - **Not executed by automation**: `playwright/specs/artifact-table/tests/artifact-table-real-time.e2e-spec.ts`,
   the two-user spec for the same path. It lists cleanly but has never been run.
+
 ## Default column model
 
 Used for the `columns` signal. Content-first ordering adapted from the IDE mass editor, without
@@ -164,6 +165,7 @@ Header cells are bold and use the page background (`--mat-sidenav-content-backgr
 background stays opaque because the header is sticky; a transparent one would show scrolled rows.
 
 ## Multi-instance attributes
+
 Columns stay keyed by attribute type id (one column per type, never one per instance).
 `attributeCellsByArtifact` is built once per data/metadata change (no per-cell scans in change
 detection): `artifactId -> typeId -> artifactTableCell | null`, where
@@ -316,6 +318,7 @@ markdown, the `sections` list in `artifact-table.component.ts` and this doc in s
   catch this. Out of scope (shared component).
 - The two-user Playwright spec (`artifact-table-real-time.e2e-spec.ts`) has not been executed by
   automation. The cross-user path was verified manually in a local run, not by this spec.
+
 ## Deferred work
 
 - **Column customization**: show/hide columns, and persisted per-user and global layouts (order,

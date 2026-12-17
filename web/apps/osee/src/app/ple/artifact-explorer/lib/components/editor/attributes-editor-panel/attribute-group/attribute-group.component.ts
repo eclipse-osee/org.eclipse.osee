@@ -24,10 +24,10 @@ import {
 	isAttributeInstanceDeletable,
 } from '@osee/attributes/constants';
 import { applic } from '@osee/applicability/types';
-import { PersistedArtifactAttributeEditorComponent } from '../../../../../../../shared/components/persisted-artifact-attribute-editor/persisted-artifact-attribute-editor.component';
 import {
 	AttributeFieldGroupComponent,
 	AttributeDeleteButtonComponent,
+	PersistedArtifactAttributeEditorComponent,
 } from '@osee/shared/components';
 
 /** Maximum instances shown before collapsing. */

@@ -12,8 +12,7 @@
  -->
 <div class="tw-flex tw-size-full tw-flex-col">
 	<!-- Toolbar: filter (left, capped width), then branch info + help buttons (right). -->
-	<div
-		class="tw-flex tw-shrink-0 tw-items-center tw-gap-2 tw-pb-4 tw-pl-4 tw-pr-4 tw-pt-4">
+	<div class="tw-flex tw-shrink-0 tw-items-center tw-gap-2 tw-p-4">
 		<mat-form-field
 			appearance="outline"
 			subscriptSizing="dynamic"
@@ -114,6 +113,7 @@
 								}}</span>
 								<!-- Column divider / resize handle: drag to resize, double-click to
 						     auto-fit. Does not start a column drag or a sort. -->
+								<!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
 								<span
 									class="artifact-table__resize"
 									[class.artifact-table__resize--active]="
@@ -186,8 +186,7 @@
 									@case ('attribute') {
 										@let info =
 											cellInfo(artifact.id, column.key);
-										@let cell = info?.text ?? null;
-										@if (info === null || cell === null) {
+										@if (info === null) {
 											<span
 												class="tw-opacity-30"
 												title="Not applicable for this artifact type"
@@ -199,7 +198,7 @@
 												<span
 													class="artifact-table__ellipsis tw-min-w-0"
 													[title]="cellTooltip(info)"
-													>{{ cell }}</span
+													>{{ info.text }}</span
 												>
 												<span
 													class="tw-shrink-0 tw-rounded-full tw-bg-background-hover tw-px-2 tw-text-foreground-base"
@@ -212,8 +211,8 @@
 										} @else {
 											<span
 												class="artifact-table__ellipsis"
-												[title]="cell"
-												>{{ cell }}</span
+												[title]="info.text"
+												>{{ info.text }}</span
 											>
 										}
 									}
@@ -264,6 +263,3 @@
 		}
 	</div>
 </div>
-
-<!-- The single-attribute editor opens in a dialog (AttributeEditDialogComponent) via
-     onCellClick; no inline overlay markup is needed here. -->

@@ -279,7 +279,7 @@ export class ArtifactTableComponent {
 		{ initialValue: '' }
 	);
 
-	protected dataSource = new MatTableDataSource<artifactWithRelations>([]);
+	private dataSource = new MatTableDataSource<artifactWithRelations>([]);
 	private sort = viewChild(MatSort);
 
 	/** Free-text filter applied across the visible columns' cell text. */
@@ -826,7 +826,7 @@ export class ArtifactTableComponent {
 	 * Final effective width per column key: max(user width, label min). Computed once per
 	 * change to columns/widths rather than recomputed per cell binding.
 	 */
-	protected columnWidths = computed(() => {
+	private columnWidths = computed(() => {
 		const widths = this.widths();
 		const mins = this.minWidths();
 		const map = new Map<string, number>();
