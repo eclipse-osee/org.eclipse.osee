@@ -50,7 +50,7 @@ The **Add** button stays disabled until a user or group is selected. Adding a us
 
 Use the permission dropdown in a row to change that entry. Click <span class="material-icons" style="font-size:14px;vertical-align:middle">delete</span> to remove it. Removing the last entry returns the branch to its default access.
 
-Removing an entry always asks for confirmation. Lowering a permission asks first when it affects your own entry or the last Full Access entry. The confirmation lists what you may lose, for example your own ability to edit the branch.
+Removing an entry always asks for confirmation. Lowering a permission asks first when it affects your own entry or the last Full Access entry. Adding someone who already has an entry changes that entry, and asks first in the same cases. The confirmation lists what you may lose, for example your own ability to edit the branch.
 
 ## The Common Branch
 
