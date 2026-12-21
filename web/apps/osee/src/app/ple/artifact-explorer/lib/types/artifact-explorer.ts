@@ -31,7 +31,13 @@ export type artifactTab = {
 	artifact: artifactWithRelations;
 } & abstractTab;
 
-export type tab = artifactTab;
+export type artifactTableTab = {
+	tabType: 'ArtifactTable';
+	artifactIds: string[];
+	editable: boolean;
+} & abstractTab;
+
+export type tab = artifactTab | artifactTableTab;
 
 export type artifactHierarchyOptions = {
 	showRelations: boolean;
@@ -45,7 +51,11 @@ export type createChildArtifactDialogData = {
 	operationType: operationType;
 };
 
-export type TabType = 'Artifact' | 'ChangeReport' | 'MarkdownEditor';
+export type TabType =
+	| 'Artifact'
+	| 'ArtifactTable'
+	| 'ChangeReport'
+	| 'MarkdownEditor';
 
 export type ExplorerPanel = 'Artifacts' | 'Branches';
 

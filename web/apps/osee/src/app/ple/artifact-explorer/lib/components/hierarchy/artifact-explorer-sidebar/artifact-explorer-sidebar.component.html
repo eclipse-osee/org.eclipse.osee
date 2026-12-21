@@ -25,9 +25,11 @@
 	<!-- Active section content -->
 	<div class="tw-flex tw-min-h-0 tw-flex-1 tw-flex-col tw-overflow-hidden">
 		<div
-			class="tw-min-h-0 tw-flex-1 tw-overflow-auto [scrollbar-color:rgba(128,128,128,0.4)_transparent] [scrollbar-width:auto]"
+			class="tw-min-h-0 tw-flex-1 tw-overflow-auto tw-outline-none [scrollbar-color:rgba(128,128,128,0.4)_transparent] [scrollbar-width:auto]"
 			role="tree"
 			aria-label="Artifact hierarchy"
+			tabindex="0"
+			(keydown.escape)="hasSelection() && clearSelection()"
 			[class.tw-hidden]="activeSection() !== 'hierarchy'">
 			<h3
 				class="tw-px-4 tw-pt-4 tw-text-xs tw-font-semibold tw-uppercase tw-tracking-wide tw-opacity-70">

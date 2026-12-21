@@ -1,0 +1,265 @@
+<!--
+ * Copyright (c) 2026 Boeing
+ *
+ * This program and the accompanying materials are made
+ * available under the terms of the Eclipse Public License 2.0
+ * which is available at https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Contributors:
+ *     Boeing - initial API and implementation
+ -->
+<div class="tw-flex tw-size-full tw-flex-col">
+	<!-- Toolbar: filter (left, capped width), then branch info + help buttons (right). -->
+	<div class="tw-flex tw-shrink-0 tw-items-center tw-gap-2 tw-p-4">
+		<mat-form-field
+			appearance="outline"
+			subscriptSizing="dynamic"
+			class="artifact-table__filter">
+			<mat-icon matPrefix>filter_list</mat-icon>
+			<input
+				matInput
+				type="text"
+				placeholder="Filter artifacts"
+				[value]="filterText()"
+				(input)="onFilterInput($event)" />
+			@if (filterText()) {
+				<button
+					matSuffix
+					mat-icon-button
+					type="button"
+					matTooltip="Clear filter"
+					(click)="clearFilter()">
+					<mat-icon>close</mat-icon>
+				</button>
+			}
+		</mat-form-field>
+
+		<!-- Spacer pushes the buttons to the right edge. -->
+		<span class="tw-flex-1"></span>
+
+		@if (branchName() || effectiveBranchId()) {
+			<button
+				mat-icon-button
+				type="button"
+				[matTooltip]="
+					'Branch: ' + branchName() + ' (' + effectiveBranchId() + ')'
+				"
+				aria-label="Branch information">
+				<mat-icon>info_outline</mat-icon>
+			</button>
+		}
+		<osee-help-button [topicId]="helpTopicId" />
+	</div>
+
+	<div class="tw-min-h-0 tw-flex-1">
+		@if (loading()) {
+			<div
+				class="tw-flex tw-size-full tw-items-center tw-justify-center tw-p-8">
+				<mat-progress-spinner
+					mode="indeterminate"
+					diameter="32" />
+			</div>
+		} @else if (data().length === 0) {
+			<div class="tw-p-4 tw-text-sm tw-opacity-50">
+				No artifacts to display.
+			</div>
+		} @else {
+			<div
+				#scrollContainer
+				class="artifact-table__scroll"
+				(scroll)="onScroll($event)">
+				<table
+					mat-table
+					matSort
+					oseeHelpAnchor="artifact-table-header"
+					(matSortChange)="onSortChange($event)"
+					[dataSource]="windowedRows()"
+					[trackBy]="trackByRowId"
+					class="artifact-table">
+					@for (column of columns(); track column.key) {
+						<ng-container [matColumnDef]="column.key">
+							<th
+								mat-header-cell
+								*matHeaderCellDef
+								mat-sort-header
+								draggable="true"
+								(dragstart)="
+									onColumnDragStart($event, column.key)
+								"
+								(dragover)="
+									onColumnDragOver($event, column.key)
+								"
+								(drop)="onColumnDrop($event, column.key)"
+								(dragend)="onColumnDragEnd()"
+								[style.width.px]="widthOf(column.key)"
+								[style.min-width.px]="widthOf(column.key)"
+								[style.max-width.px]="widthOf(column.key)"
+								class="artifact-table__header"
+								[class.artifact-table__header--dragging]="
+									draggingKey() === column.key
+								"
+								[class.artifact-table__header--drop-target]="
+									dragOverKey() === column.key &&
+									draggingKey() !== column.key
+								"
+								[class.artifact-table__header--empty]="
+									column.kind === 'attribute' &&
+									!column.populated
+								">
+								<span class="artifact-table__header-label">{{
+									column.label
+								}}</span>
+								<!-- Column divider / resize handle: drag to resize, double-click to
+						     auto-fit. Does not start a column drag or a sort. -->
+								<!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+								<span
+									class="artifact-table__resize"
+									[class.artifact-table__resize--active]="
+										resizingKey() === column.key
+									"
+									title="Drag to resize, double-click to auto-fit"
+									draggable="false"
+									(dragstart)="$event.stopPropagation()"
+									(pointerdown)="
+										onResizeStart($event, column.key)
+									"
+									(pointermove)="onResizeMove($event)"
+									(pointerup)="onResizeEnd()"
+									(dblclick)="
+										onResizeAutoFit($event, column.key)
+									"
+									(click)="$event.stopPropagation()"></span>
+							</th>
+							<td
+								mat-cell
+								*matCellDef="let artifact"
+								[style.width.px]="widthOf(column.key)"
+								[style.min-width.px]="widthOf(column.key)"
+								[style.max-width.px]="widthOf(column.key)"
+								class="artifact-table__cell"
+								[class.artifact-table__cell--sorted]="
+									activeSort() === column.key
+								"
+								[class.artifact-table__cell--editable]="
+									isCellEditable(artifact, column)
+								"
+								(click)="onCellClick($event, artifact, column)">
+								@switch (column.kind) {
+									@case ('field') {
+										@switch (column.key) {
+											@case ('name') {
+												<div
+													class="artifact-table__name"
+													[title]="artifact.name">
+													<mat-icon
+														class="artifact-table__name-icon">
+														{{ artifact.icon.icon }}
+													</mat-icon>
+													<span
+														class="artifact-table__ellipsis"
+														>{{
+															artifact.name
+														}}</span
+													>
+												</div>
+											}
+											@case ('type') {
+												<span
+													class="artifact-table__ellipsis"
+													[title]="artifact.typeName"
+													>{{
+														artifact.typeName
+													}}</span
+												>
+											}
+											@case ('id') {
+												<span
+													class="artifact-table__ellipsis"
+													[title]="artifact.id"
+													>{{ artifact.id }}</span
+												>
+											}
+										}
+									}
+									@case ('attribute') {
+										@let info =
+											cellInfo(artifact.id, column.key);
+										@if (info === null) {
+											<span
+												class="tw-opacity-30"
+												title="Not applicable for this artifact type"
+												>&mdash;</span
+											>
+										} @else if (info.count > 1) {
+											<span
+												class="tw-flex tw-items-center tw-gap-1">
+												<span
+													class="artifact-table__ellipsis tw-min-w-0"
+													[title]="cellTooltip(info)"
+													>{{ info.text }}</span
+												>
+												<span
+													class="tw-shrink-0 tw-rounded-full tw-bg-background-hover tw-px-2 tw-text-foreground-base"
+													[attr.aria-label]="
+														info.count + ' values'
+													"
+													>{{ info.count }}</span
+												>
+											</span>
+										} @else {
+											<span
+												class="artifact-table__ellipsis"
+												[title]="info.text"
+												>{{ info.text }}</span
+											>
+										}
+									}
+								}
+							</td>
+						</ng-container>
+					}
+
+					<!-- Spans the full width; stands in for the rows outside the rendered window. -->
+					<ng-container matColumnDef="spacer">
+						<td
+							mat-cell
+							*matCellDef
+							class="artifact-table__spacer-cell"
+							[attr.colspan]="displayedColumns().length"></td>
+					</ng-container>
+
+					<tr
+						mat-header-row
+						*matHeaderRowDef="
+							displayedColumns();
+							sticky: true
+						"></tr>
+					<tr
+						mat-row
+						*matRowDef="
+							let row;
+							columns: displayedColumns();
+							when: isDataRow
+						"
+						class="artifact-table__row"></tr>
+					<tr
+						mat-row
+						*matRowDef="
+							let row;
+							columns: ['spacer'];
+							when: isSpacerRow
+						"
+						[style.height.px]="row.spacerHeight"></tr>
+				</table>
+				@if (filterText().trim() && filteredRows().length === 0) {
+					<div class="tw-p-4 tw-text-sm tw-opacity-50">
+						No artifacts match the filter. Change or clear the
+						filter to see rows.
+					</div>
+				}
+			</div>
+		}
+	</div>
+</div>

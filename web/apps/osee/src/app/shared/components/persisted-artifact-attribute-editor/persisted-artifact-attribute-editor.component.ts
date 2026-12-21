@@ -14,14 +14,12 @@ import {
 	ChangeDetectionStrategy,
 	Component,
 	computed,
-	DestroyRef,
 	effect,
 	inject,
 	input,
 	OnDestroy,
 	signal,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatOption } from '@angular/material/core';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
@@ -33,9 +31,9 @@ import { ATTRIBUTETYPEID } from '@osee/attributes/constants';
 import {
 	FieldSaveStatusComponent,
 	fieldSaveStatus,
-	FocusLostInputComponent,
-	MarkdownEditorComponent,
-} from '@osee/shared/components';
+} from '../field-save-status/field-save-status.component';
+import { FocusLostInputComponent } from '../focus-lost-input/focus-lost-input.component';
+import { MarkdownEditorComponent } from '../markdown-editor/markdown-editor.component';
 import { CurrentTransactionService } from '@osee/transactions/services';
 import { take } from 'rxjs';
 import { provideOptionalControlContainerNgForm } from '@osee/shared/utils';
@@ -44,8 +42,8 @@ import {
 	EditorDirtyService,
 	PendingAttributeValuesService,
 } from '@osee/shared/conflict-resolution';
-import { ArtifactLinkService } from '../../../../services/artifact-link.service';
-import { MarkdownDropListRegistryService } from '../../../../services/markdown-drop-list-registry.service';
+import { ArtifactLinkService } from '../../../ple/artifact-explorer/lib/services/artifact-link.service';
+import { MarkdownDropListRegistryService } from '../../../ple/artifact-explorer/lib/services/markdown-drop-list-registry.service';
 
 @Component({
 	selector: 'osee-persisted-artifact-attribute-editor',
@@ -200,7 +198,6 @@ export class PersistedArtifactAttributeEditorComponent implements OnDestroy {
 	private dirtyService = inject(EditorDirtyService);
 	private pendingValuesService = inject(PendingAttributeValuesService);
 	private sseEventService = inject(SseEventService);
-	private destroyRef = inject(DestroyRef);
 	private artifactLinkService = inject(ArtifactLinkService);
 	private dropListRegistry = inject(MarkdownDropListRegistryService);
 
@@ -225,11 +222,13 @@ export class PersistedArtifactAttributeEditorComponent implements OnDestroy {
 	/**
 	 * Branch of the owning artifact. Used to resolve `<artifact-link>` targets on
 	 * the same branch as the link (markdown editor), matching desktop behavior.
-	 * Attribute SAVES do not read this: the branch for writes comes from the
+	 * Attribute SAVES use this when set; otherwise the branch for writes comes from the
 	 * subtree's branch context (see provideBranchContext on ArtifactEditorComponent),
 	 * so a tab keeps writing to its own branch regardless of the global selector.
 	 * Defaults to empty, in which case artifact-link resolution falls back to the
-	 * current UI branch.
+	 * current UI branch. The artifact table passes its own branch here, so edits also
+	 * persist against the table's bound branch (an empty value falls back to the app's
+	 * current branch).
 	 */
 	branchId = input<string>('');
 	/** View of the owning artifact, passed through to artifact-link resolution. */
@@ -603,6 +602,37 @@ export class PersistedArtifactAttributeEditorComponent implements OnDestroy {
 		}
 	}
 
+	/**
+	 * Flush any pending edit immediately, bypassing the debounced blur commit. Call this when
+	 * the editor is about to be torn down while it still has focus/unsaved input — e.g. a host
+	 * dialog closing before the ~500ms debounce on the text input or markdown focusout fires.
+	 * Covers text (pending value tracked in {@link PendingAttributeValuesService}) and markdown
+	 * (tracked in {@link pendingMarkdown}). Enum/boolean already save on selection, so there is
+	 * nothing pending for them.
+	 */
+	saveNow() {
+		if (this.conflicted()) {
+			return;
+		}
+		// Only flush a markdown edit that is still tracked as dirty: discarding a conflict
+		// cleans the field but cannot reach `pendingMarkdown`, which would otherwise be re-saved.
+		if (
+			this.pendingMarkdown !== null &&
+			this.pendingMarkdown !== this.previousValue() &&
+			this.dirtyService.isDirty(this.editorKey())
+		) {
+			this.saveAttribute(this.pendingMarkdown);
+			this.pendingMarkdown = null;
+			return;
+		}
+		if (this.dirtyService.isDirty(this.editorKey())) {
+			const pending = this.pendingValuesService.get(this.attr().id);
+			if (pending !== undefined && pending !== this.previousValue()) {
+				this.saveAttribute(pending);
+			}
+		}
+	}
+
 	private saveAttribute(newValue: string) {
 		// Block save if a remote conflict exists — user must resolve first
 		if (this.conflicted()) {
@@ -618,14 +648,20 @@ export class PersistedArtifactAttributeEditorComponent implements OnDestroy {
 
 		this.saving.set(true);
 		this.saveError.set(false);
+		// Not tied to this editor's lifetime: a host that closes right after a flush (e.g. the
+		// Artifact Table's edit dialog flushing on close) must not abort the write. An aborted
+		// request may still commit on the server, but this tab would never see the response, so
+		// the local change event is never emitted, and the server's echo is dropped as this tab's
+		// own (origin id), leaving every view on this tab stale. The request completes on its own.
 		this.currentTxService
 			.modifyArtifactAndMutate(
 				`Modifying ${current.name ?? 'attribute'}`,
 				this.artifactId(),
 				this.artifactApplicability(),
-				attrs
+				attrs,
+				this.branchId() || undefined
 			)
-			.pipe(takeUntilDestroyed(this.destroyRef), take(1))
+			.pipe(take(1))
 			.subscribe({
 				next: () => {
 					this.previousValue.set(newValue);

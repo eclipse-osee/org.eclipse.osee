@@ -17,6 +17,20 @@
 	class="compact-context-menu">
 	<div
 		class="tw-flex tw-flex-col tw-text-foreground-base [--mat-menu-item-icon-size:20px] [--mat-menu-item-label-text-size:14px] [--mat-menu-item-one-line-container-height:36px] [--mat-menu-item-spacing:8px]">
+		<!-- Client-only action: open the selected artifacts (or this one) in a table tab. -->
+		<button
+			mat-menu-item
+			(click)="openInTable()">
+			<mat-icon class="tw-flex tw-items-center tw-justify-center"
+				>table_chart</mat-icon
+			>
+			<span>
+				Open in Table
+				@if (tableTargetIds().length > 1) {
+					({{ tableTargetIds().length }})
+				}
+			</span>
+		</button>
 		@for (operationType of operationTypes(); track operationType) {
 			<span [matTooltip]="_branchEditable() ? '' : readOnlyReason()">
 				<button

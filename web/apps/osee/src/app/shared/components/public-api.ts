@@ -38,3 +38,5 @@ export * from './help-drawer/help-anchor.directive';
 export * from './help-drawer/help-button.component';
 export * from './split-button/split-button.component';
 export * from './presence-avatars/presence-avatars.component';
+export * from './artifact-table/artifact-table.component';
+export * from './persisted-artifact-attribute-editor/persisted-artifact-attribute-editor.component';

@@ -132,6 +132,12 @@ const config: PlaywrightTestConfig = {
 			dependencies: ['Setup'],
 		},
 		{
+			name: 'Artifact Table Tests',
+			use: { ...devices['Desktop Chrome'] },
+			testDir: 'playwright/specs/artifact-table/tests',
+			dependencies: ['Setup'],
+		},
+		{
 			name: 'Actra Tests',
 			use: { ...devices['Desktop Chrome'] },
 			testDir: 'playwright/specs/actra/tests',

@@ -29,6 +29,7 @@ import { CurrentBranchInfoService, UiService } from '@osee/shared/services';
 import { ArtifactHierarchyPathService } from '../../../services/artifact-hierarchy-path.service';
 import { MarkdownDropListRegistryService } from '../../../services/markdown-drop-list-registry.service';
 import { RelationDropListRegistryService } from '../../../services/relation-drop-list-registry.service';
+import { ArtifactHierarchySelectionService } from '../../../services/artifact-hierarchy-selection.service';
 import { ArtifactHierarchyComponent } from '../artifact-hierarchy/artifact-hierarchy.component';
 import { ArtifactSearchComponent } from '../artifact-search-panel/artifact-search/artifact-search.component';
 import { BranchManagementComponent } from '../branch-management/branch-management.component';
@@ -101,4 +102,14 @@ export class ArtifactExplorerSidebarComponent {
 
 	private currBranchInfoService = inject(CurrentBranchInfoService);
 	branchHasPleCategory = this.currBranchInfoService.branchHasPleCategory;
+
+	private selectionService = inject(ArtifactHierarchySelectionService);
+
+	/** Whether anything is currently selected in the hierarchy. */
+	protected hasSelection = computed(() => this.selectionService.count() > 0);
+
+	/** Esc clears the hierarchy multi-selection (only when something is selected). */
+	clearSelection() {
+		this.selectionService.clear();
+	}
 }

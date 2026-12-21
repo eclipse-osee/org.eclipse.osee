@@ -12,8 +12,10 @@
  **********************************************************************/
 import { Component, input } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 
 import { ArtifactTabGroupComponent } from './artifact-tab-group.component';
+import { ArtifactTableComponent } from '@osee/shared/components';
 import { CurrentBranchInfoService } from '@osee/shared/services';
 import {
 	EditorDirtyService,
@@ -65,6 +67,14 @@ function makeTab(tabId: string, artifactId: `${number}`): tab {
 	};
 }
 
+@Component({ selector: 'osee-artifact-table', template: '' })
+class ArtifactTableStubComponent {
+	artifactIds = input<string[]>();
+	editable = input<boolean>();
+	branchId = input<string>();
+	viewId = input<string>();
+}
+
 describe('ArtifactTabGroupComponent', () => {
 	let component: ArtifactTabGroupComponent;
 	let fixture: ComponentFixture<ArtifactTabGroupComponent>;
@@ -77,6 +87,10 @@ describe('ArtifactTabGroupComponent', () => {
 		TestBed.overrideComponent(ArtifactTabGroupComponent, {
 			remove: { imports: [ArtifactEditorComponent] },
 			add: { imports: [ArtifactEditorStubComponent] },
+		});
+		TestBed.overrideComponent(ArtifactTabGroupComponent, {
+			remove: { imports: [ArtifactTableComponent] },
+			add: { imports: [ArtifactTableStubComponent] },
 		});
 		TestBed.configureTestingModule({
 			imports: [ArtifactTabGroupComponent],
@@ -226,5 +240,24 @@ describe('ArtifactTabGroupComponent', () => {
 			expect(removeSpy).not.toHaveBeenCalled();
 			expect(dirty.globalLeaveState()).toBe('conflicted');
 		});
+	});
+
+	it('binds a table tab to the branch and view it was opened on', () => {
+		TestBed.inject(ArtifactExplorerTabService).addTab({
+			tabId: 't1',
+			tabType: 'ArtifactTable',
+			tabTitle: 'Table (1 artifact)',
+			artifactIds: ['1'],
+			editable: true,
+			branchId: '6521630163518547671',
+			branchName: 'Working',
+			viewId: '77',
+		});
+		fixture.detectChanges();
+		const table = fixture.debugElement.query(
+			By.directive(ArtifactTableStubComponent)
+		).componentInstance as ArtifactTableStubComponent;
+		expect(table.branchId()).toBe('6521630163518547671');
+		expect(table.viewId()).toBe('77');
 	});
 });

@@ -161,7 +161,10 @@ describe('ArtifactExplorerTabService', () => {
 			service.updateTabTitle('6789', '1', 'Renamed');
 			expect(service.Tabs()[0].tabTitle).toBe('Test');
 			expect(service.Tabs()[1].tabTitle).toBe('Renamed');
-			expect(service.Tabs()[1].artifact.name).toBe('Renamed');
+			const renamed = service.Tabs()[1];
+			expect(
+				renamed.tabType === 'Artifact' && renamed.artifact.name
+			).toBe('Renamed');
 		});
 	});
 

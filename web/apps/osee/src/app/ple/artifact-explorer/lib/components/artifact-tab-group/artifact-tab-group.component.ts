@@ -18,6 +18,7 @@ import { MatTab, MatTabGroup, MatTabLabel } from '@angular/material/tabs';
 import { MatTooltip } from '@angular/material/tooltip';
 import { ArtifactExplorerTabService } from '../../services/artifact-explorer-tab.service';
 import { EditorDirtyService } from '@osee/shared/conflict-resolution';
+import { ArtifactTableComponent } from '@osee/shared/components';
 import { tab } from '../../types/artifact-explorer';
 import { ArtifactEditorComponent } from '../editor/artifact-editor/artifact-editor.component';
 
@@ -33,6 +34,7 @@ import { ArtifactEditorComponent } from '../editor/artifact-editor/artifact-edit
 		MatTabLabel,
 		MatTooltip,
 		ArtifactEditorComponent,
+		ArtifactTableComponent,
 	],
 	templateUrl: './artifact-tab-group.component.html',
 	styles: [

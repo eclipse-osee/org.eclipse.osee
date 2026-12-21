@@ -1,0 +1,209 @@
+/*********************************************************************
+ * Copyright (c) 2026 Boeing
+ *
+ * This program and the accompanying materials are made
+ * available under the terms of the Eclipse Public License 2.0
+ * which is available at https://www.eclipse.org/legal/epl-2.0/
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ *
+ * Contributors:
+ *     Boeing - initial API and implementation
+ **********************************************************************/
+
+// Scroll container: owns vertical scrolling so the header row can stick to its top.
+.artifact-table__scroll {
+	width: 100%;
+	height: 100%;
+	overflow: auto;
+}
+
+// Filter field: a modest fixed-ish width so it doesn't stretch across the whole toolbar.
+.artifact-table__filter {
+	width: 280px;
+	max-width: 50%;
+}
+
+// Fixed layout so per-column widths are honored and cells can truncate. Width is driven
+// by the sum of column widths (not clamped to the container), so columns keep their pixel
+// widths and the scroll container scrolls horizontally instead of cramming them.
+.artifact-table {
+	table-layout: fixed;
+	border-collapse: collapse;
+	width: max-content;
+	min-width: 100%;
+}
+
+// Sticky header: each header cell sticks to the top of the scroll container. Using
+// per-cell sticky keeps the native table-cell layout so headers stay column-aligned with
+// the body rows. An opaque background stops scrolling body rows from showing through.
+.artifact-table th.artifact-table__header {
+	position: sticky;
+	top: 0;
+	z-index: 3;
+	// Same page background as the rest of the view (no distinct shade). It must be opaque,
+	// not transparent, because the header is sticky — a transparent header would let scrolled
+	// body rows show through. The page background token provides that match.
+	background-color: var(--mat-sidenav-content-background-color, #1e1e1e);
+	font-weight: 600;
+}
+
+// Single-line, no-wrap rows. Height sizes to the (normal) text; kept to one line to show
+// as many rows as possible.
+tr.artifact-table__row {
+	height: 32px;
+}
+
+// Spacer rows stand in for rows outside the rendered window; their height is set inline.
+.artifact-table td.artifact-table__spacer-cell {
+	padding: 0;
+	border: 0;
+}
+
+.artifact-table__cell,
+.artifact-table__header {
+	padding: 0 8px;
+	white-space: nowrap;
+	box-sizing: border-box;
+}
+
+// Visible column rules: a crisp divider on each header's right edge is the affordance that
+// tells the user columns are resizable (the grab handle sits on this line), and a faint
+// rule on body cells carries the grid alignment downward.
+.artifact-table__header {
+	border-right: 1px solid rgba(128, 128, 128, 0.35);
+}
+
+.artifact-table__cell {
+	border-right: 1px solid rgba(128, 128, 128, 0.12);
+}
+
+// Body cells clip + ellipsis; headers show their full name (overflow visible).
+.artifact-table__cell {
+	overflow: hidden;
+}
+
+.artifact-table__header {
+	overflow: visible;
+}
+
+// Truncate overflowing text with an ellipsis, bounded by the (fixed) column width.
+.artifact-table__ellipsis {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.artifact-table__name {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	overflow: hidden;
+}
+
+.artifact-table__name-icon {
+	flex: 0 0 auto;
+	width: 16px;
+	height: 16px;
+	font-size: 16px;
+	line-height: 16px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+// --- Header: drag to reorder + resize handle ---
+
+.artifact-table__header {
+	position: relative;
+	cursor: grab;
+	user-select: none;
+
+	&:active {
+		cursor: grabbing;
+	}
+}
+
+.artifact-table__header--empty .artifact-table__header-label {
+	opacity: 0.6;
+}
+
+// Column names are shown in full (never truncated); the column's min-width guarantees
+// there is room. Only the data cells below truncate.
+.artifact-table__header-label {
+	display: inline-block;
+	white-space: nowrap;
+	vertical-align: middle;
+	padding-right: 10px; // leave room for the resize handle on the right edge
+}
+
+// Right-edge grab strip for resizing, centered on the column divider. Wider than the
+// visible rule so it is forgiving to grab; sits above the sort/drag targets.
+.artifact-table__resize {
+	position: absolute;
+	top: 0;
+	right: -4px; // straddle the 1px divider so the grab zone is centered on it
+	width: 9px;
+	height: 100%;
+	cursor: col-resize;
+	z-index: 4;
+	touch-action: none;
+
+	// Accent guide line revealed on hover or while actively dragging.
+	&::after {
+		content: '';
+		position: absolute;
+		top: 0;
+		left: 50%;
+		transform: translateX(-50%);
+		width: 2px;
+		height: 100%;
+		background: var(--osee-primary-default, #4a9eff);
+		opacity: 0;
+		transition: opacity 100ms ease;
+	}
+
+	&:hover::after {
+		opacity: 0.7;
+	}
+
+	&--active::after {
+		opacity: 1;
+	}
+}
+
+// --- Active sorted column: make it obvious which column drives the order ---
+
+.artifact-table th.artifact-table__header[aria-sort='ascending'],
+.artifact-table th.artifact-table__header[aria-sort='descending'] {
+	color: var(--osee-primary-default, inherit);
+	background: rgba(128, 128, 128, 0.12);
+	font-weight: 600;
+}
+
+// Tint the whole sorted column (body cells) so the ordering column reads top to bottom.
+.artifact-table__cell--sorted {
+	background: rgba(128, 128, 128, 0.08);
+}
+
+// Hint that an attribute cell can be ctrl-clicked to edit it inline.
+.artifact-table__cell--editable {
+	cursor: context-menu;
+
+	&:hover {
+		background: rgba(128, 128, 128, 0.1);
+	}
+}
+
+// --- Drag feedback while reordering a header (native HTML5 drag) ---
+
+// The header being dragged.
+.artifact-table__header--dragging {
+	opacity: 0.4;
+}
+
+// The header currently hovered as the drop target: show an insertion edge.
+.artifact-table__header--drop-target {
+	box-shadow: inset 2px 0 0 0 var(--osee-primary-default, #4a9eff);
+}

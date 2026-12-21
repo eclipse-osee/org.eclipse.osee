@@ -102,6 +102,9 @@ describe('ArtifactOperationsContextMenuComponent', () => {
 			ArtifactOperationsContextMenuComponent
 		);
 		component = fixture.componentInstance;
+		// The template reads these required inputs on first render ("Open in Table" label).
+		fixture.componentRef.setInput('artifactId', '200000');
+		fixture.componentRef.setInput('parentArtifactId', '200000');
 		fixture.detectChanges();
 	});
 

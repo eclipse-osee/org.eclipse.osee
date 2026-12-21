@@ -22,6 +22,7 @@ import {
 import { testBranchInfo } from '@osee/shared/testing';
 import { artifactWithRelations } from '@osee/artifact-with-relations/types';
 import { branch } from '@osee/shared/types';
+import { artifactTab } from '../types/artifact-explorer';
 import {
 	NEVER,
 	Observable,
@@ -133,6 +134,11 @@ describe('fitTabKeys', () => {
 
 describe('ArtifactExplorerUrlStateService', () => {
 	let tabService: ArtifactExplorerTabService;
+	/** The explorer URL only restores Artifact tabs, so these tests read those. */
+	const artifactTabs = () =>
+		tabService
+			.Tabs()
+			.filter((t): t is artifactTab => t.tabType === 'Artifact');
 	let snackOpen: ReturnType<typeof vi.fn>;
 	let navigateByUrl: ReturnType<typeof vi.fn>;
 	let getArtifact: ReturnType<typeof vi.fn>;
@@ -282,7 +288,7 @@ describe('ArtifactExplorerUrlStateService', () => {
 
 	it('restores tabs from the URL with per-branch name and editability', () => {
 		setup({ tab: ['a:570:10', 'a:3:11'], activeTab: 'a:3:11', view: '-1' });
-		const tabs = tabService.Tabs();
+		const tabs = artifactTabs();
 		expect(tabs.map((t) => [t.branchId, t.artifact.id])).toEqual([
 			['570', '10'],
 			['3', '11'],
@@ -297,7 +303,7 @@ describe('ArtifactExplorerUrlStateService', () => {
 
 	it('skips duplicate, malformed and unloadable tabs', () => {
 		setup({ tab: ['a:570:10', 'a:570:10', 'junk', 'a:570:404'] });
-		expect(tabService.Tabs().map((t) => t.artifact.id)).toEqual(['10']);
+		expect(artifactTabs().map((t) => t.artifact.id)).toEqual(['10']);
 		expect(getArtifact).toHaveBeenCalledTimes(2);
 	});
 
@@ -342,7 +348,7 @@ describe('ArtifactExplorerUrlStateService', () => {
 		destroyExplorer();
 		expect(lastWrittenParams()).toEqual({ branchId: '570' });
 		// Tabs stay open in memory for when the user comes back.
-		expect(tabService.Tabs()).toHaveLength(2);
+		expect(artifactTabs()).toHaveLength(2);
 	});
 
 	it('keeps tab params when the explorer re-creates itself on its own route', () => {
@@ -361,13 +367,13 @@ describe('ArtifactExplorerUrlStateService', () => {
 		// The user opens one new artifact and one the link also names.
 		tabService.addArtifactTabOnBranch(makeArtifact('11'), '570', '-1');
 		tabService.addArtifactTabOnBranch(makeArtifact('12'), '570', '-1');
-		const userTabIds = tabService.Tabs().map((t) => t.tabId);
+		const userTabIds = artifactTabs().map((t) => t.tabId);
 
 		artifactResponseGate.next();
 		artifactResponseGate = undefined;
 		TestBed.tick();
 
-		const tabs = tabService.Tabs();
+		const tabs = artifactTabs();
 		expect(tabs.map((t) => t.artifact.id)).toEqual(['10', '11', '12']);
 		// The user's own tabs are kept as-is (they may hold edits).
 		expect(tabs.slice(1).map((t) => t.tabId)).toEqual(userTabIds);
@@ -378,7 +384,7 @@ describe('ArtifactExplorerUrlStateService', () => {
 	it('falls back to no view when the view param is not a view id', () => {
 		setup({ tab: ['a:570:10'], view: 'x;drop' });
 		expect(getArtifact).toHaveBeenCalledWith('570', '10', '-1', false);
-		expect(tabService.Tabs()[0].viewId).toBe('-1');
+		expect(artifactTabs()[0].viewId).toBe('-1');
 	});
 
 	it('bounds how many tabs a link can load and reports the rest', () => {
@@ -387,7 +393,7 @@ describe('ArtifactExplorerUrlStateService', () => {
 		const keys = Array.from({ length: total }, (_, i) => `a:5:${i + 1}`);
 		setup({ tab: keys });
 		expect(getArtifact).toHaveBeenCalledTimes(MAX_URL_TABS);
-		expect(tabService.Tabs()).toHaveLength(MAX_URL_TABS);
+		expect(artifactTabs()).toHaveLength(MAX_URL_TABS);
 		expect(TestBed.inject(UiService).errorText.getValue()).toContain(
 			`${total - MAX_URL_TABS} tab(s) from the link could not be opened`
 		);
@@ -398,7 +404,7 @@ describe('ArtifactExplorerUrlStateService', () => {
 		try {
 			artifactResponseGate = new Subject<void>();
 			setup({ tab: ['a:570:10'] });
-			expect(tabService.Tabs()).toHaveLength(0);
+			expect(artifactTabs()).toHaveLength(0);
 
 			vi.advanceTimersByTime(RESTORE_TAB_TIMEOUT_MS);
 			TestBed.tick();
@@ -430,7 +436,7 @@ describe('ArtifactExplorerUrlStateService', () => {
 
 			vi.advanceTimersByTime(RESTORE_TOTAL_TIMEOUT_MS);
 			TestBed.tick();
-			expect(tabService.Tabs().map((t) => t.artifact.id)).toEqual(['10']);
+			expect(artifactTabs().map((t) => t.artifact.id)).toEqual(['10']);
 			expect(TestBed.inject(UiService).errorText.getValue()).toContain(
 				'18 tab(s) from the link could not be opened'
 			);
@@ -445,36 +451,33 @@ describe('ArtifactExplorerUrlStateService', () => {
 			activeTab: 'a:570:10',
 		});
 		// 981 is still loading and 990 never responds, but 10 is shown already.
-		expect(tabService.Tabs().map((t) => t.artifact.id)).toEqual(['10']);
-		expect(tabService.Tabs()[tabService.selectedIndex()].artifact.id).toBe(
+		expect(artifactTabs().map((t) => t.artifact.id)).toEqual(['10']);
+		expect(artifactTabs()[tabService.selectedIndex()].artifact.id).toBe(
 			'10'
 		);
 
 		lateResponse.next();
 		// The late tab goes before 10, as in the link; the selection stays on 10.
-		expect(tabService.Tabs().map((t) => t.artifact.id)).toEqual([
-			'981',
-			'10',
-		]);
-		expect(tabService.Tabs()[tabService.selectedIndex()].artifact.id).toBe(
+		expect(artifactTabs().map((t) => t.artifact.id)).toEqual(['981', '10']);
+		expect(artifactTabs()[tabService.selectedIndex()].artifact.id).toBe(
 			'10'
 		);
 	});
 
 	it('does not bring back a restored tab the user closed while others load', () => {
 		setup({ tab: ['a:570:10', 'a:570:981'] });
-		const first = tabService.Tabs()[0];
+		const first = artifactTabs()[0];
 		tabService.removeTabByTabId(first.tabId);
 
 		lateResponse.next();
-		expect(tabService.Tabs().map((t) => t.artifact.id)).toEqual(['981']);
+		expect(artifactTabs().map((t) => t.artifact.id)).toEqual(['981']);
 	});
 
 	it('fetches each branch once per restore, however many tabs it has', () => {
 		setup({ tab: ['a:570:10', 'a:570:11', 'a:570:12', 'a:3:13'] });
-		expect(tabService.Tabs()).toHaveLength(4);
+		expect(artifactTabs()).toHaveLength(4);
 		expect(getBranch).toHaveBeenCalledTimes(2);
-		expect(tabService.Tabs().map((t) => t.branchName)).toEqual([
+		expect(artifactTabs().map((t) => t.branchName)).toEqual([
 			'Branch 570',
 			'Branch 570',
 			'Branch 570',
@@ -508,20 +511,17 @@ describe('ArtifactExplorerUrlStateService', () => {
 		let openTabId = '';
 		setup({ tab: ['a:570:10', 'a:570:11'] }, () => {
 			tabService.addArtifactTabOnBranch(makeArtifact('10'), '570', '-1');
-			openTabId = tabService.Tabs()[0].tabId;
+			openTabId = artifactTabs()[0].tabId;
 		});
 		expect(getArtifact).toHaveBeenCalledTimes(1);
 		expect(getArtifact).toHaveBeenCalledWith('570', '11', '-1', false);
-		expect(tabService.Tabs().map((t) => t.artifact.id)).toEqual([
-			'10',
-			'11',
-		]);
-		expect(tabService.Tabs()[0].tabId).toBe(openTabId);
+		expect(artifactTabs().map((t) => t.artifact.id)).toEqual(['10', '11']);
+		expect(artifactTabs()[0].tabId).toBe(openTabId);
 	});
 
 	it('resumes an interrupted restore when the user comes back', () => {
 		setup({ tab: ['a:570:10', 'a:570:981'] });
-		expect(tabService.Tabs().map((t) => t.artifact.id)).toEqual(['10']);
+		expect(artifactTabs().map((t) => t.artifact.id)).toEqual(['10']);
 		// Leave mid-restore, then come back to the same URL.
 		urlPath = 'ple/messaging/connections';
 		destroyExplorer();
@@ -529,16 +529,13 @@ describe('ArtifactExplorerUrlStateService', () => {
 		createExplorer();
 
 		lateResponse.next();
-		expect(tabService.Tabs().map((t) => t.artifact.id)).toEqual([
-			'10',
-			'981',
-		]);
+		expect(artifactTabs().map((t) => t.artifact.id)).toEqual(['10', '981']);
 	});
 
 	it('restores tabs read-only on baseline, committed or archived branches', () => {
 		setup({ tab: ['a:570:10', 'a:3:11', 'a:4:12', 'a:5:13', 'a:6:14'] });
 		expect(
-			tabService.Tabs().map((t) => [t.branchId, t.artifact.editable])
+			artifactTabs().map((t) => [t.branchId, t.artifact.editable])
 		).toEqual([
 			['570', true],
 			['3', false],
@@ -557,16 +554,13 @@ describe('ArtifactExplorerUrlStateService', () => {
 		lateResponse.next();
 		// The insert alone keeps 10 selected, so MatTabGroup's tab-change
 		// handling cannot move the selection to a different tab than the service's.
-		expect(tabService.Tabs().map((t) => t.artifact.id)).toEqual([
-			'981',
-			'10',
-		]);
-		expect(tabService.Tabs()[tabService.selectedIndex()].artifact.id).toBe(
+		expect(artifactTabs().map((t) => t.artifact.id)).toEqual(['981', '10']);
+		expect(artifactTabs()[tabService.selectedIndex()].artifact.id).toBe(
 			'10'
 		);
 
 		TestBed.tick();
-		expect(tabService.Tabs()[tabService.selectedIndex()].artifact.id).toBe(
+		expect(artifactTabs()[tabService.selectedIndex()].artifact.id).toBe(
 			'981'
 		);
 	});
@@ -576,19 +570,16 @@ describe('ArtifactExplorerUrlStateService', () => {
 			tab: ['a:570:10', 'a:570:11', 'a:570:981'],
 			activeTab: 'a:570:981',
 		});
-		expect(tabService.Tabs().map((t) => t.artifact.id)).toEqual([
-			'10',
-			'11',
-		]);
+		expect(artifactTabs().map((t) => t.artifact.id)).toEqual(['10', '11']);
 		tabService.SelectedIndex = 1;
 
 		lateResponse.next();
-		expect(tabService.Tabs().map((t) => t.artifact.id)).toEqual([
+		expect(artifactTabs().map((t) => t.artifact.id)).toEqual([
 			'10',
 			'11',
 			'981',
 		]);
-		expect(tabService.Tabs()[tabService.selectedIndex()].artifact.id).toBe(
+		expect(artifactTabs()[tabService.selectedIndex()].artifact.id).toBe(
 			'11'
 		);
 	});
@@ -600,7 +591,7 @@ describe('ArtifactExplorerUrlStateService', () => {
 		});
 		lateResponse.next();
 		TestBed.tick();
-		expect(tabService.Tabs()[tabService.selectedIndex()].artifact.id).toBe(
+		expect(artifactTabs()[tabService.selectedIndex()].artifact.id).toBe(
 			'981'
 		);
 	});
@@ -622,7 +613,7 @@ describe('ArtifactExplorerUrlStateService', () => {
 			branchId: '570',
 			tab: ['a:570:10'],
 		});
-		tabService.removeTabByTabId(tabService.Tabs()[0].tabId);
+		tabService.removeTabByTabId(artifactTabs()[0].tabId);
 		TestBed.tick();
 		expect(lastWrittenParams()).toEqual({ branchId: '570' });
 	});
