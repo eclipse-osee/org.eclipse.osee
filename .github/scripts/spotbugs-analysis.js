@@ -836,6 +836,10 @@ function main() {
   fs.writeFileSync('spotbugs-report-changed.html', changedHtml);
   console.log(`Generated spotbugs-report-changed.html with ${filteredBugs.length} issue(s)`);
 
+  // --- Only High priority (critical) issues are posted on the PR. Medium/Low stay in the HTML reports. ---
+  const criticalBugs = filteredBugs.filter((b) => b.priority === '1');
+  console.log(`Critical (High priority) bugs in changed files: ${criticalBugs.length} of ${filteredBugs.length}`);
+
   // --- Artifact download URL (uses nightly.link for direct download without auth) ---
   const artifactUrl = `https://nightly.link/${owner}/${repo}/actions/runs/${runId}/spotbugs-report.zip`;
 
@@ -845,13 +849,13 @@ function main() {
   const marker = '<!-- spotbugs-analysis-comment -->';
   const lines = [marker, `## :beetle: SpotBugs Analysis`, ``];
 
-  if (filteredBugs.length > 0) {
+  if (criticalBugs.length > 0) {
     // GitHub rejects an issue/PR comment body over 65,536 chars. A large PR can produce more
     // changed-file bugs than fit, so cap the inline table and point to the HTML report for the rest.
     const MAX_TABLE_ROWS = 200;
-    const shown = filteredBugs.slice(0, MAX_TABLE_ROWS);
+    const shown = criticalBugs.slice(0, MAX_TABLE_ROWS);
     lines.push(
-      `### :pushpin: Issues in Changed Files — ${filteredBugs.length} issue(s)`
+      `### :pushpin: Issues in Changed Files — ${criticalBugs.length} issue(s)`
     );
     lines.push(``);
     lines.push(`| File | Method | Priority | Message |`);
@@ -866,10 +870,10 @@ function main() {
         `| ${file} | ${method} | ${PRIORITY_LABELS[bug.priority] || bug.priority} | ${msg} |`
       );
     }
-    if (filteredBugs.length > MAX_TABLE_ROWS) {
+    if (criticalBugs.length > MAX_TABLE_ROWS) {
       lines.push(``);
       lines.push(
-        `> :information_source: Showing the first ${MAX_TABLE_ROWS} of ${filteredBugs.length} issues. ` +
+        `> :information_source: Showing the first ${MAX_TABLE_ROWS} of ${criticalBugs.length} issues. ` +
           `See the downloadable HTML report below for the full list.`
       );
     }
@@ -877,7 +881,7 @@ function main() {
   } else {
     lines.push(`### :pushpin: Changed Files`);
     lines.push(
-      `> :white_check_mark: No issues in files changed by this PR.`
+      `> :white_check_mark: No high-priority issues in files changed by this PR.`
     );
     lines.push(``);
   }
@@ -998,10 +1002,10 @@ function main() {
     console.warn(`Could not fetch existing review comments: ${e.message}`);
   }
 
-  if (filteredBugs.length === 0) return;
+  if (criticalBugs.length === 0) return;
 
   const bugsByFile = {};
-  for (const bug of filteredBugs) {
+  for (const bug of criticalBugs) {
     const repoPath = srcToRepo[bug.sourcepath];
     if (!repoPath) continue;
     if (!bugsByFile[repoPath]) bugsByFile[repoPath] = [];
