@@ -1,4 +1,7 @@
 ---
+summary: "Artifact explorer architecture: layout, hierarchy, tabs, auto-saving editors, relations, history, path expansion, refresh patterns"
+tags: [artifact-explorer, attributes, gamma, history, persisted-editors, relations, hierarchy, tabs]
+fileMatch: "**/ple/artifact-explorer/**,**/ArtifactWithRelations*,**/artifact-with-relations/**,**/ple/branch-access/**"
 summary: "Artifact explorer architecture: layout, hierarchy, tabs, URL state (panel + open tabs), auto-saving editors, relations, history, path expansion, refresh patterns"
 tags: [artifact-explorer, attributes, gamma, history, persisted-editors, relations, hierarchy, tabs, url-state]
 fileMatch: "**/ple/artifact-explorer/**,**/ArtifactWithRelations*,**/artifact-with-relations/**"
@@ -219,7 +222,7 @@ Each instance renders one level of the tree. Key behavior:
 - **Refresh**: `combineLatest([paths, branchId, viewId, uiService.update])` with `debounceTime(100)` prevents request spam.
 - **Expand/collapse**: Managed by `ArtifactHierarchyArtifactsExpandedService` (signal-based; resets on branch/view change).
 - **Path-driven expansion**: `ArtifactHierarchyPathService` calls `GET .../getPathToArtifact` and expands all parent→child pairs along returned paths. Used by "Show in Hierarchy" from search.
-- **Context menu**: Right-click opens `ArtifactOperationsContextMenuComponent` (create child, delete, publish).
+- **Context menu**: Right-click (or Shift+F10 / Menu key) opens `ArtifactOperationsContextMenuComponent` (create child, delete, publish). That component **owns its `<mat-menu>`** (exposed as `menu()`); the hierarchy sets it on its hidden trigger and opens it after the next render. Keep `mat-menu-item`s written directly inside that `<mat-menu>`: MatMenu finds items with a content query, so items in another component's view are invisible to arrow-key navigation. Because the trigger is hidden, the hierarchy restores focus itself (`restoreContextMenuFocus`, re-finding the row by `data-artifact-row`) and skips it when focus already moved, e.g. into a dialog. A keyboard-opened menu reports 0,0, so it is anchored to the row. Covered by `keyboard-access.e2e-spec.ts`.
 - **Drag**: Each artifact row is `cdkDrag` for drop into relations editor.
 - **Tab open**: Double-click (or single click) calls `tabService.addArtifactTab(artifact)`.
 - **Open highlight**: a row is shown in the primary color when `tabService.isArtifactOpen(hierarchyBranchId, artifactId)` is true, i.e. the artifact is open **on the branch the hierarchy is showing**. The same artifact open on another branch does not highlight (ids repeat across branches).
@@ -331,6 +334,34 @@ Guards against redundant saves via `previousValue` signal (skips if value unchan
 - Shared, root-provided. (The former artifact-explorer `ArtifactEditorDirtyService` facade was removed in favor of this shared service.)
 - `PersistedArtifactAttributeEditorComponent` calls `markDirty` on focus-in/input and `markClean` after successful save or on `ngOnDestroy`
 
+## Edit Access
+
+`ArtifactExplorerEditAccessService` is the single rule for whether the explorer allows edits (attributes, relations, create/delete, publish). It never decides from branch type alone:
+
+- **Server permission first** - it reads `GET /orcs/branches/{id}/access/effective` (`canWrite`, `canModifyAccess`). No `canWrite` means read-only, with the reason shown in tooltips. A failed or still-loading lookup is read-only. **This is UI gating only:** the server does not yet check branch permission on `POST /orcs/txs`, so entries do not stop API writes. See `docs/ai/orcs/branch-access-enforcement.md`.
+- **Common branch** - the server leaves Common open to every user (ATS needs that) and rejects ACLs on it, so the explorer additionally requires the `OSEE_ADMIN` role there. This is UI policy only.
+- **Baseline branches** - read-only unless a branch entry grants write, so granting access on the Branch Access page makes a baseline editable in the explorer. This default is applied by `getEffectiveBranchAccess` (web-only), **not** by the shared `BranchAclOperations` (whose baseline default is unreachable, so the IDE and other server checks still see an entry-less baseline as full access).
+
+Editability is **live and per branch**. `editableFor(branchIdSignal)` backs every open editor tab (attributes, toolbar, relations), keyed on the tab's own branch; the context menu reads the selected branch. The tab's `artifact.editable` snapshot no longer gates anything. When a branch's ACL changes, the server emits an `access_changed` branch event, `BranchAccessService.watchEffectiveAccess` re-reads `/access/effective` (one shared fetch per branch), and open views flip read-only/editable with no reload. The same stream also re-reads after an SSE reconnect.
+
+## Branch Access Page
+
+`/ple/branch-access?branchId=&branchType=` (navigator and Branch Management) shows the user's own access to everyone. Listing entries, searching users/groups, and changing entries **require the Osee Admin role** (`requireOseeAdmin` in `BranchEndpointImpl`); `canModifyAccess` is `isOseeAdmin()` and is false on Common. Osee Access Admin does **not** grant this in the web. The header help button opens topic `branch-access` (`assets/help/branch-access/overview.md`); keep it in sync with these rules.
+
+- **Permission choices** - Read, Write, Full Access, Deny. `AccessCache` skips USER_LOCK for branches, so Lock is not offered, and the PUT .../acl/{subject}/{permission} endpoint rejects Lock and None with a 400; an entry set elsewhere is still shown as is.
+- **Confirmation** - remove always confirms; lowering a permission confirms when it is the user's own entry or the last Full Access entry (`BranchAccessConfirmDialogComponent`). Adding a user or group that already has an entry goes through the same change path, so it confirms the same way.
+- **Errors** - short text via `setErrorTextAndDetails`, server details summarized by `summarizeServerError` (`@osee/shared/utils`).
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/orcs/branches/{id}/access/effective` | Current user's permission, `canWrite`, `canModifyAccess` (open to all) |
+| GET | `/orcs/branches/{id}/acl` | ACL entries (Osee Admin) |
+| PUT | `/orcs/branches/{id}/acl/{subject}/{permission}` | Add or change an entry (Osee Admin) |
+| DELETE | `/orcs/branches/{id}/acl/{subject}` | Remove an entry; idempotent (Osee Admin) |
+| GET | `/orcs/branches/acl-subjects?filter=` | Search groups and users, max 50 each (Osee Admin) |
+
+The older `GET /orcs/branches/{id}/access` is unchanged. The older `POST .../permission/{permission}/{subject}` is used by the desktop client, so it keeps the IDE's rule (`isModifyAccessEnabled`: Osee Access Admin, or Full Access on a branch with entries) and now also validates the subject and rejects Common. Like every branch ACL write it goes through `OrcsBranchImpl`, which refreshes the branch's cache entries (`refreshBranchAccess`, in place) and fires `access_changed`.
+
 ## Relations Editor
 
 ### Component: `RelationsEditorPanelComponent`
@@ -338,7 +369,7 @@ Guards against redundant saves via `previousValue` signal (skips if value unchan
 - Fetches full artifact with relations via `getartifactWithRelations(branch, artifact, view, includeRelations=true)`
 - Refresh via `repeat({ delay: () => uiService.updateArtifact.pipe(filter(id => id === artifact)) })`
 - Expandable relation groups per relation type / side
-- **Drop target** (`cdkDropList` connectedTo hierarchy): dragging an artifact from the tree creates a relation
+- **Drop target** (one `cdkDropList` per relation side, tagged `oseeRelationDropList`): dragging an artifact from the hierarchy tree or a search result creates a relation. Sides register their list **instances** in `RelationDropListRegistryService`, and the drag sources bind `[cdkDropListConnectedTo]` to that list. Do not connect by string id: all sides share `id="relationList"` and CDK resolves a string id to only the first match, so every other side silently refuses drops. A drop on a read-only artifact shows the reason via `uiService.ErrorText`. The search list is a drag source only (it rejects drops), uses a fixed-size `*cdkDragPreview` (its row is `size-full`, which otherwise makes the clone viewport-sized), and is not connected to markdown editors because search results carry no type id for the image-embed decision.
 - **Delete relation**: opens `RelationDeleteDialogComponent`, calls `currentTxService.deleteRelationAndMutate()`
 - **Open related artifact**: click calls `tabService.addArtifactTabOnBranch()`
 

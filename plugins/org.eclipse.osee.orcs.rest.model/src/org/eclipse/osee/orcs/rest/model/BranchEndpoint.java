@@ -317,6 +317,30 @@ public interface BranchEndpoint {
    void setBranchPermission(@PathParam("subject") ArtifactId subject, @PathParam("branch") BranchId branch,
       @PathParam("permission") PermissionEnum permission);
 
+   @GET
+   @Path("{branch}/access/effective")
+   @Produces(MediaType.APPLICATION_JSON)
+   BranchAccessInfo getEffectiveBranchAccess(@PathParam("branch") BranchId branch);
+
+   @GET
+   @Path("{branch}/acl")
+   @Produces(MediaType.APPLICATION_JSON)
+   List<BranchAclEntry> getBranchAcl(@PathParam("branch") BranchId branch);
+
+   @PUT
+   @Path("{branch}/acl/{subject}/{permission}")
+   void setBranchAcl(@PathParam("branch") BranchId branch, @PathParam("subject") ArtifactId subject,
+      @PathParam("permission") PermissionEnum permission);
+
+   @DELETE
+   @Path("{branch}/acl/{subject}")
+   void removeBranchAcl(@PathParam("branch") BranchId branch, @PathParam("subject") ArtifactId subject);
+
+   @GET
+   @Path("acl-subjects")
+   @Produces(MediaType.APPLICATION_JSON)
+   List<BranchAclSubject> searchBranchAclSubjects(@DefaultValue("") @QueryParam("filter") String filter);
+
    @PUT
    @Path("{branch}/associated-artifact/{art-id}")
    Response associateBranchToArtifact(@PathParam("branch") BranchId branch, @PathParam("art-id") ArtifactId artifact);

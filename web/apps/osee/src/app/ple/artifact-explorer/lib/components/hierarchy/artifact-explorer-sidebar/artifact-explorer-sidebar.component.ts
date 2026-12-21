@@ -28,6 +28,7 @@ import {
 import { CurrentBranchInfoService, UiService } from '@osee/shared/services';
 import { ArtifactHierarchyPathService } from '../../../services/artifact-hierarchy-path.service';
 import { MarkdownDropListRegistryService } from '../../../services/markdown-drop-list-registry.service';
+import { RelationDropListRegistryService } from '../../../services/relation-drop-list-registry.service';
 import { ArtifactHierarchyComponent } from '../artifact-hierarchy/artifact-hierarchy.component';
 import { ArtifactSearchComponent } from '../artifact-search-panel/artifact-search/artifact-search.component';
 import { BranchManagementComponent } from '../branch-management/branch-management.component';
@@ -65,17 +66,20 @@ export class ArtifactExplorerSidebarComponent {
 	private artHierPathService = inject(ArtifactHierarchyPathService);
 	private uiService = inject(UiService);
 	private dropListRegistry = inject(MarkdownDropListRegistryService);
+	private relationDropListRegistry = inject(RelationDropListRegistryService);
 
 	/**
-	 * Drop targets the hierarchy drag connects to: the relations editor list plus
+	 * Drop targets the hierarchy drag connects to: every relation side list plus
 	 * any markdown editors currently accepting artifact drops. Needed explicitly
 	 * because those editor lists are nested under the tab group's own drop list and
 	 * so are excluded from the shared `cdkDropListGroup`.
 	 */
-	protected readonly connectedDropLists = computed(() => [
-		'relationList',
-		...this.dropListRegistry.ids(),
-	]);
+	protected readonly connectedDropLists = computed<(CdkDropList | string)[]>(
+		() => [
+			...this.relationDropListRegistry.lists(),
+			...this.dropListRegistry.ids(),
+		]
+	);
 
 	/** Active section driven by the parent activity bar. */
 	activeSection = input.required<HierarchySection>();

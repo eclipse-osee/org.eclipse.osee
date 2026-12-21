@@ -56,6 +56,10 @@ const routes: Routes = [
 			import('./artifact-explorer/artifact-explorer.routes'),
 	},
 	{
+		path: 'branch-access',
+		loadChildren: () => import('./branch-access/branch-access.routes'),
+	},
+	{
 		path: 'change-report',
 		loadChildren: () => import('./change-report/change-report.routes'),
 	},

@@ -11,14 +11,22 @@
  *     Boeing - initial API and implementation
  **********************************************************************/
 import { CdkDrag } from '@angular/cdk/drag-drop';
-import { AsyncPipe } from '@angular/common';
-import { Component, Input, input, viewChild, inject } from '@angular/core';
-import { MatIcon } from '@angular/material/icon';
+import { AsyncPipe, DOCUMENT } from '@angular/common';
 import {
-	MatMenu,
-	MatMenuContent,
-	MatMenuTrigger,
-} from '@angular/material/menu';
+	Component,
+	ElementRef,
+	Injector,
+	Input,
+	afterNextRender,
+	computed,
+	inject,
+	input,
+	signal,
+	viewChild,
+} from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { MatIcon } from '@angular/material/icon';
+import { MatMenuTrigger } from '@angular/material/menu';
 import { ExpandIconComponent } from '@osee/shared/components';
 import {
 	UiService,
@@ -37,6 +45,7 @@ import {
 	tap,
 } from 'rxjs';
 import { ATTRIBUTETYPEIDENUM } from '@osee/attributes/constants';
+import { ArtifactExplorerEditAccessService } from '../../../services/artifact-explorer-edit-access.service';
 import { ArtifactExplorerHttpService } from '../../../services/artifact-explorer-http.service';
 import { ArtifactExplorerTabService } from '../../../services/artifact-explorer-tab.service';
 import { ArtifactHierarchyArtifactsExpandedService } from '../../../services/artifact-hierarchy-artifacts-expanded.service';
@@ -44,6 +53,7 @@ import { ArtifactIconService } from '../../../services/artifact-icon.service';
 import {
 	artifactWithRelations,
 	artifactTypeIcon,
+	operationType,
 } from '@osee/artifact-with-relations/types';
 import { DEFAULT_HIERARCHY_ROOT_ARTIFACT } from '../../../types/artifact-explorer-constants';
 import { ArtifactOperationsContextMenuComponent } from '../artifact-operations-context-menu/artifact-operations-context-menu.component';
@@ -56,8 +66,6 @@ import { ArtifactOperationsContextMenuComponent } from '../artifact-operations-c
 		MatIcon,
 		CdkDrag,
 		MatMenuTrigger,
-		MatMenu,
-		MatMenuContent,
 		ExpandIconComponent,
 	],
 	templateUrl: './artifact-hierarchy.component.html',
@@ -68,6 +76,7 @@ export class ArtifactHierarchyComponent {
 	private changeNotification = inject(ArtifactChangeNotificationService);
 	private tabService = inject(ArtifactExplorerTabService);
 	private artifactIconService = inject(ArtifactIconService);
+	private editAccessService = inject(ArtifactExplorerEditAccessService);
 	private artifactsExpandedService = inject(
 		ArtifactHierarchyArtifactsExpandedService
 	);
@@ -193,14 +202,14 @@ export class ArtifactHierarchyComponent {
 		shareReplay({ bufferSize: 1, refCount: true })
 	);
 
-	// Child artifacts with branchType-aware editable flag
+	// Child artifacts with branch-aware editable flag
 
-	artifacts = combineLatest([this.children$, this.uiService.type]).pipe(
-		map(([children, branchType]) =>
-			children.map((artifact) => ({
-				...artifact,
-				editable: branchType !== 'baseline',
-			}))
+	artifacts = combineLatest([
+		this.children$,
+		this.editAccessService.branchEditable$,
+	]).pipe(
+		map(([children, editable]) =>
+			children.map((artifact) => ({ ...artifact, editable }))
 		),
 		shareReplay({ bufferSize: 1, refCount: true })
 	);
@@ -230,6 +239,31 @@ export class ArtifactHierarchyComponent {
 	}
 
 	matMenuTrigger = viewChild.required(MatMenuTrigger);
+	private readonly contextMenu = viewChild.required(
+		ArtifactOperationsContextMenuComponent
+	);
+	private readonly injector = inject(Injector);
+
+	/** The artifact the context menu was opened for. */
+	protected readonly contextMenuTarget = signal<{
+		artifactId: `${number}`;
+		operationTypes: operationType[];
+	}>({ artifactId: '0', operationTypes: [] });
+	protected readonly contextMenuParentId = computed(
+		() => this.artifactId() as `${number}`
+	);
+	private readonly artifactList = toSignal(this.artifacts, {
+		initialValue: [] as artifactWithRelations[],
+	});
+	protected readonly contextMenuSiblingId = computed(
+		(): `${number}` =>
+			this.artifactList().find(
+				(artifact) =>
+					artifact.id !== this.contextMenuTarget().artifactId
+			)?.id ?? '0'
+	);
+	private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+	private readonly document = inject(DOCUMENT);
 
 	menuPosition = {
 		x: '0',
@@ -238,26 +272,50 @@ export class ArtifactHierarchyComponent {
 
 	openContextMenu(event: MouseEvent, artifact: artifactWithRelations) {
 		event.preventDefault();
-		this.menuPosition.x = event.clientX + 'px';
-		this.menuPosition.y = event.clientY + 'px';
-		this.matMenuTrigger().menuData = {
+		const row = event.currentTarget as HTMLElement | null;
+		// Shift+F10 / the Menu key report 0,0, so anchor a keyboard-opened menu to the row.
+		const rect =
+			event.clientX === 0 && event.clientY === 0
+				? row?.getBoundingClientRect()
+				: undefined;
+		this.menuPosition.x = (rect ? rect.left : event.clientX) + 'px';
+		this.menuPosition.y = (rect ? rect.bottom : event.clientY) + 'px';
+		this.contextMenuTarget.set({
 			artifactId: artifact.id,
-			parentArtifactId: this.artifactId(),
 			operationTypes: artifact.operationTypes,
-		};
-		this.matMenuTrigger().openMenu();
+		});
+		const trigger = this.matMenuTrigger();
+		trigger.menu = this.contextMenu().menu();
+		// Open once the items have rendered for this artifact, so focus lands on the first item.
+		afterNextRender(() => trigger.openMenu(), { injector: this.injector });
 	}
 
-	getSiblingArtifactId(artifactId: `${number}`) {
-		return this.artifacts.pipe(
-			map((artifacts) =>
-				artifacts.filter((artifact) => artifact.id !== artifactId)
-			),
-			map((filteredArtifacts) =>
-				filteredArtifacts.length > 0
-					? filteredArtifacts[0].id
-					: undefined
-			)
+	/**
+	 * Returns focus to the row the menu was opened from; the trigger itself is hidden and not
+	 * focusable. Runs after the close settles and looks the row up again, since the row can be
+	 * re-rendered while the menu is open. Skipped when focus already moved on (e.g. into a dialog
+	 * opened from a menu item), so it never steals focus.
+	 */
+	protected restoreContextMenuFocus() {
+		const artifactId = this.contextMenuTarget().artifactId;
+		const panelId = this.contextMenu().menu().panelId;
+		afterNextRender(
+			() => {
+				const active = this.document.activeElement;
+				const focusLost =
+					!active ||
+					active === this.document.body ||
+					active.closest(`#${panelId}`) !== null;
+				if (!focusLost) {
+					return;
+				}
+				this.host.nativeElement
+					.querySelector<HTMLElement>(
+						`[data-artifact-row="${artifactId}"]`
+					)
+					?.focus();
+			},
+			{ injector: this.injector }
 		);
 	}
 

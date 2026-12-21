@@ -145,6 +145,11 @@ public interface IAccessControlService extends ArtifactCheck {
 
    void reloadCache();
 
+   /** Re-reads one branch's ACL entries into the cache. The default falls back to a full reload. */
+   default void refreshBranchAccess(BranchId branch) {
+      reloadCache();
+   }
+
    List<AccessControlData> getAccessControlList(Object object);
 
    ArtifactToken getUserByArtId(ArtifactId subjectArtId);

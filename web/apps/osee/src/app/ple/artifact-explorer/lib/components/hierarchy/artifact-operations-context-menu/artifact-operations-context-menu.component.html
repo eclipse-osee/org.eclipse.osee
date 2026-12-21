@@ -10,19 +10,27 @@
  * Contributors:
  *     Boeing - initial API and implementation
  -->
-@if (operationTypes(); as operationTypes) {
-	<div class="tw-flex tw-flex-col tw-text-foreground-base">
-		@for (operationType of operationTypes; track operationType) {
-			<button
-				mat-menu-item
-				[disabled]="!_branchEditable()"
-				(click)="selectOption(operationType)">
-				<mat-icon
-					[ngClass]="getIconClasses(operationType.materialIcon)"
-					>{{ operationType.materialIcon.icon }}</mat-icon
-				>
-				<span>{{ operationType.name }}</span>
-			</button>
+<!-- The items must be written directly inside this <mat-menu>: MatMenu finds them with a content
+     query, so items in another component's view are invisible to its arrow-key navigation. -->
+<mat-menu
+	#menu="matMenu"
+	class="compact-context-menu">
+	<div
+		class="tw-flex tw-flex-col tw-text-foreground-base [--mat-menu-item-icon-size:20px] [--mat-menu-item-label-text-size:14px] [--mat-menu-item-one-line-container-height:36px] [--mat-menu-item-spacing:8px]">
+		@for (operationType of operationTypes(); track operationType) {
+			<span [matTooltip]="_branchEditable() ? '' : readOnlyReason()">
+				<button
+					mat-menu-item
+					[disabled]="!_branchEditable()"
+					(click)="selectOption(operationType)">
+					<mat-icon
+						class="tw-flex tw-items-center tw-justify-center"
+						[ngClass]="getIconClasses(operationType.materialIcon)"
+						>{{ operationType.materialIcon.icon }}</mat-icon
+					>
+					<span>{{ operationType.name }}</span>
+				</button>
+			</span>
 		}
 	</div>
-}
+</mat-menu>

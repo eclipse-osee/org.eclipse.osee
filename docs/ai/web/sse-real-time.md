@@ -297,6 +297,7 @@ relayed (nothing to fetch mid-operation).
 | `deleted` | `DELETED` | Remove from lists; **close tabs / navigate away** -- do not re-GET (404s). |
 | `purged` | `PURGED` | Same as `deleted` (branch physically gone). |
 | `rebaselined` | (web-specific; carries `newBranchId`) | Re-point views old->new working branch. |
+| `access_changed` | (web-only; not relayed to desktop) | Re-GET the user's effective access (`BranchAccessService`). Fired by `OrcsBranchImpl` after every branch ACL write, once the access cache is refreshed. Peer servers refresh their own cache from the server-to-server event before relaying it. |
 
 `created`/`deleted`/`purged`/`renamed`/`archived`/`unarchived`/`type_changed`/`rebaselined` are
 **list-affecting** -- `BranchChangeEventService.listAffectingChanges$` emits on them so branch
@@ -318,7 +319,7 @@ lists/selectors refresh reactively even for a branch the consumer is not already
 | Same user, different browsers/machines | each browser's leader gets the SSE broadcast; acting browser's acting tab already refreshed; its echo is ignored, other browsers GET latest |
 | Different users (web) | all leaders get the broadcast; only the acting tab ignores (its `originId`); everyone else GETs |
 | Web + DTC | web change -> `ActiveMqSseBridge` -> `RemotePersistEvent1`/`RemoteBranchEvent1` on ActiveMQ -> DTC cache update; DTC change -> bridge -> local SSE broadcast; web GETs (never originated it) |
-| Multi-server (web cluster) | origin server broadcasts locally + publishes a lightweight `ServerToServerEvent` (artifact **or** branch, tagged per-JVM `serverId`) on the S2S bus; each peer rebroadcasts unconditionally to its local SSE sinks (which self-filter), preserving `originId`; origin drops its own echo by `serverId`; peers never re-publish (no loop) |
+| Multi-server (web cluster) | origin server broadcasts locally + publishes a lightweight `ServerToServerEvent` (artifact **or** branch, tagged per-JVM `serverId`) on the S2S bus; each peer (after refreshing its access cache for `access_changed`/`created` branch events) rebroadcasts unconditionally to its local SSE sinks (which self-filter), preserving `originId`; origin drops its own echo by `serverId`; peers never re-publish (no loop) |
 | Leadership handoff | affects only who holds SSE / relays; refresh logic and `originId` dedup are leadership-independent |
 
 ## Client implementation: shared dedup primitive
@@ -733,7 +734,7 @@ type presenceUser = {
 | `SseBranchChangeHandler` | `orcs.rest/internal/ws/` | OSGi EventHandler on `BranchChangeTopic` -> the single SSE+S2S+desktop fan-out for branch changes |
 | `ActiveMqSseBridge` | `orcs.rest/internal/ws/` | Desktop<->Web bridge via ActiveMQ; also builds `associatedUsers` for relayed desktop persist events via the token service |
 | `ServerToServerEventPublisher` | `orcs.rest/internal/ws/` | Multi-server: publishes lightweight S2S events to ActiveMQ |
-| `ServerToServerEventListener` | `orcs.rest/internal/ws/` | Multi-server: receives S2S events, relays to local SSE unconditionally (no presence gate) |
+| `ServerToServerEventListener` | `orcs.rest/internal/ws/` | Multi-server: receives S2S events, refreshes the local access cache for `access_changed`/`created` branch events, then relays to local SSE unconditionally (no presence gate) |
 | `TransactionEndpointImpl` | `orcs.rest/internal/` | Commits the transaction; SSE broadcast is fired by `SseTransactionCommitHandler` off the commit topic (not inline) |
 | `BranchEndpointImpl` | `orcs.rest/internal/` | Branch REST ops; only `rebaselined` is broadcast here (imperative). Others broadcast from the ORCS chokepoint |
 | `OrcsBranchImpl` | `orcs.core/internal/` | Single branch chokepoint: fires `BranchChangeTopic` on every branch mutation (carries `originId` + `associatedArtifactId` when the `Branch` is loaded) |
@@ -817,7 +818,7 @@ ActiveMqSseBridge.handleEvent() receives EventAdmin event
 
 Multi-Server:
     ServerToServerEventPublisher.handleEvent() -> lightweight JSON to S2S ActiveMQ topic
-    ServerToServerEventListener receives on other server -> broadcasts SSE locally (unconditional)
+    ServerToServerEventListener receives on other server -> refreshes local access cache (access_changed/created) -> broadcasts SSE locally (unconditional)
 ```
 
 ### Branch events (cross-client)

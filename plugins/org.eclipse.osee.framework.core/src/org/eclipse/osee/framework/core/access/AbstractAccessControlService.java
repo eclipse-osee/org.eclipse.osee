@@ -74,6 +74,7 @@ public abstract class AbstractAccessControlService implements IAccessControlServ
 
    public void setStoreOperations(IAccessStoreOperations storeOps) {
       this.storeOps = storeOps;
+      storeOps.setCache(cache);
       artAclOps = new ArtifactAclOperations(cache, storeOps, this, rankOps);
    }
 

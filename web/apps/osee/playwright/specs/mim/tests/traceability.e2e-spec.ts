@@ -32,7 +32,10 @@ test('set up relations', async ({ page }) => {
 		animations: 'disabled',
 	});
 
-	await page.getByText('travel_explore Artifact').click();
+	await page
+		.locator('osee-top-level-navigation')
+		.getByRole('link', { name: 'Artifact Explorer' })
+		.click();
 	await selectBranch(page, 'Working', 'Traceability');
 
 	// Open Demo Fault tab

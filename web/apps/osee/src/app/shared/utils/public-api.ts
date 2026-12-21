@@ -16,6 +16,8 @@ export * from './functions/writableSlice';
 export * from './functions/fileUtils';
 export * from './functions/imageUtils';
 export * from './functions/mirror';
+export * from './functions/branchId';
+export * from './functions/serverError';
 export * from './pipes/display-truncated-string-with-field-overflow.pipe';
 export * from './pipes/first-letter-lower.pipe';
 export * from './pipes/split-string.pipe';
