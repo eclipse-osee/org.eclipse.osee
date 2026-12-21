@@ -71,7 +71,8 @@ export const parseTabKey = (raw: string): tabRef | undefined => {
 	return codecsByPrefix.get(prefix)?.decode(segments);
 };
 
-export const toTabRef = (t: tab): tabRef => {
+/** Undefined for tabs that are not kept in the URL (e.g. Artifact Table tabs). */
+export const toTabRef = (t: tab): tabRef | undefined => {
 	switch (t.tabType) {
 		case 'Artifact':
 			return {
@@ -79,5 +80,7 @@ export const toTabRef = (t: tab): tabRef => {
 				branchId: t.branchId,
 				artifactId: t.artifact.id,
 			};
+		case 'ArtifactTable':
+			return undefined;
 	}
 };

@@ -20,7 +20,9 @@
 						(contextmenu)="openContextMenu($event, artifact)"
 						class="tw-flex tw-select-none tw-rounded tw-py-1 tw-pl-4 hover:tw-bg-background-hover"
 						[class.tw-bg-background-hover]="isSelected(artifact.id)"
-						[class.tw-text-primary]="isOpenInTab(branchId, artifact.id)">
+						[class.tw-text-primary]="
+							isOpenInTab(branchId, artifact.id)
+						">
 						<button
 							(click)="toggleExpandButton(artifact.id)"
 							class="tw-flex tw-items-center">

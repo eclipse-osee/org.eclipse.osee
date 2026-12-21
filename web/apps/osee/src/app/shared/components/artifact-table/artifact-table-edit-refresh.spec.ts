@@ -63,6 +63,7 @@ import { transaction } from '@osee/transactions/types';
 import { BehaviorSubject, Observable, of, Subject } from 'rxjs';
 import { AttributeDeleteButtonComponent } from '../attributes-editor/attribute-delete-button/attribute-delete-button.component';
 import { AttributeFieldGroupComponent } from '../attributes-editor/attribute-field-group/attribute-field-group.component';
+import { FieldSaveStatusComponent } from '../field-save-status/field-save-status.component';
 import { FocusLostInputComponent } from '../focus-lost-input/focus-lost-input.component';
 import { HelpButtonComponent } from '../help-drawer/help-button.component';
 import { PersistedArtifactAttributeEditorComponent } from '../persisted-artifact-attribute-editor/persisted-artifact-attribute-editor.component';
@@ -90,6 +91,13 @@ class MarkdownEditorStubComponent {
 	mdContent = input('');
 	disabled = input(false);
 	artifactId = input('');
+	acceptArtifactDrops = input(false);
+	dropListId = input('');
+	editorBranchId = input('');
+	artifactLinkNames = input<Record<string, string>>({});
+	mdContentCommitted = output<string>();
+	artifactLinkIdsChange = output<string[]>();
+	artifactLinkClicked = output<string>();
 	mdContentChange = output<string>();
 }
 
@@ -351,6 +359,7 @@ describe('ArtifactTableComponent value edit -> save -> cell refresh', () => {
 				imports: [
 					FormsModule,
 					FocusLostInputComponent,
+					FieldSaveStatusComponent,
 					MatSlideToggle,
 					MatFormField,
 					MatLabel,

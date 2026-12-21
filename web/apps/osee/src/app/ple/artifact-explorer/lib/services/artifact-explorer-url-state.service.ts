@@ -116,6 +116,11 @@ const BASELINE_BRANCH_TYPE = '2';
  * archived branch; those restore read-only (the hierarchy only offers live branches).
  */
 const EDITABLE_BRANCH_STATES: ReadonlySet<string> = new Set(['0', '1']);
+/** Tabs that are not kept in the URL (e.g. Artifact Table tabs) have no key. */
+const keyOfTab = (t: tab): string | undefined => {
+	const ref = toTabRef(t);
+	return ref ? toTabKey(ref) : undefined;
+};
 /** A view id, or the `-1` "no view" sentinel. Anything else in the URL falls back to `-1`. */
 const VIEW_ID_PATTERN = /^(-1|0|[1-9]\d*)$/;
 const NO_VIEW = '-1';
@@ -165,14 +170,15 @@ export class ArtifactExplorerUrlStateService {
 	/** False while a restore is loading or after it was cut off by leaving the page. */
 	private restoreCompleted = false;
 
+	/** One entry per open tab; undefined for tabs that are not kept in the URL. */
 	private readonly tabKeys = computed(() =>
-		this.tabService.Tabs().map((t) => toTabKey(toTabRef(t)))
+		this.tabService.Tabs().map((t) => keyOfTab(t))
 	);
 
 	private readonly urlState = computed(() =>
 		this.restored()
 			? {
-					keys: this.tabKeys(),
+					keys: this.tabKeys().filter((key) => key !== undefined),
 					active: this.tabKeys()[this.tabService.selectedIndex()],
 				}
 			: undefined
@@ -232,10 +238,12 @@ export class ArtifactExplorerUrlStateService {
 		// are inserted around them in link order.
 		const linkIndexByKey = new Map(kept.map((key, i) => [key, i]));
 		for (const t of open) {
-			const linkIndex = linkIndexByKey.get(toTabKey(toTabRef(t)));
-			if (linkIndex !== undefined) {
+			const tabKey = keyOfTab(t);
+			const linkIndex =
+				tabKey === undefined ? undefined : linkIndexByKey.get(tabKey);
+			if (tabKey !== undefined && linkIndex !== undefined) {
 				session.linkIndexByTabId.set(t.tabId, linkIndex);
-				linkIndexByKey.delete(toTabKey(toTabRef(t)));
+				linkIndexByKey.delete(tabKey);
 			}
 		}
 		const missing = [...linkIndexByKey].flatMap(([key, linkIndex]) => {
@@ -290,8 +298,8 @@ export class ArtifactExplorerUrlStateService {
 	) {
 		const { linkIndexByTabId } = session;
 		const current = this.tabService.Tabs();
-		const key = toTabKey(toTabRef(restored));
-		if (current.some((t) => toTabKey(toTabRef(t)) === key)) {
+		const key = keyOfTab(restored);
+		if (key === undefined || current.some((t) => keyOfTab(t) === key)) {
 			return;
 		}
 		let insertAt = 0;

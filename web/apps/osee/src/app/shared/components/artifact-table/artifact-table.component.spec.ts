@@ -50,6 +50,7 @@ import { transaction } from '@osee/transactions/types';
 import { BehaviorSubject, NEVER, Observable, of, Subject } from 'rxjs';
 import { AttributeDeleteButtonComponent } from '../attributes-editor/attribute-delete-button/attribute-delete-button.component';
 import { AttributeFieldGroupComponent } from '../attributes-editor/attribute-field-group/attribute-field-group.component';
+import { FieldSaveStatusComponent } from '../field-save-status/field-save-status.component';
 import { FocusLostInputComponent } from '../focus-lost-input/focus-lost-input.component';
 import { HelpButtonComponent } from '../help-drawer/help-button.component';
 import { PersistedArtifactAttributeEditorComponent } from '../persisted-artifact-attribute-editor/persisted-artifact-attribute-editor.component';
@@ -709,6 +710,7 @@ describe('ArtifactTableComponent', () => {
 						imports: [
 							FormsModule,
 							FocusLostInputComponent,
+							FieldSaveStatusComponent,
 							MatSlideToggle,
 							MatFormField,
 							MatLabel,

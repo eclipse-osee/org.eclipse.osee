@@ -222,11 +222,13 @@ export class PersistedArtifactAttributeEditorComponent implements OnDestroy {
 	/**
 	 * Branch of the owning artifact. Used to resolve `<artifact-link>` targets on
 	 * the same branch as the link (markdown editor), matching desktop behavior.
-	 * Attribute SAVES do not read this: the branch for writes comes from the
+	 * Attribute SAVES use this when set; otherwise the branch for writes comes from the
 	 * subtree's branch context (see provideBranchContext on ArtifactEditorComponent),
 	 * so a tab keeps writing to its own branch regardless of the global selector.
 	 * Defaults to empty, in which case artifact-link resolution falls back to the
-	 * current UI branch.
+	 * current UI branch. The artifact table passes its own branch here, so edits also
+	 * persist against the table's bound branch (an empty value falls back to the app's
+	 * current branch).
 	 */
 	branchId = input<string>('');
 	/** View of the owning artifact, passed through to artifact-link resolution. */
@@ -237,12 +239,6 @@ export class PersistedArtifactAttributeEditorComponent implements OnDestroy {
 	conflicted = input(false);
 	/** Whether to show the field label. Set false when inside a grouped multi-instance section. */
 	showLabel = input(true);
-	/**
-	 * Optional branch id to persist against. Defaults to the app's current branch when unset
-	 * (the explorer case). The artifact table passes its own branch here so edits target the
-	 * table's bound branch, which may differ from the app's current branch.
-	 */
-	branchId = input<string>();
 
 	/** Inverse of disabled for components that use editable. */
 	protected editable = computed(() => !this.disabled());
@@ -663,7 +659,7 @@ export class PersistedArtifactAttributeEditorComponent implements OnDestroy {
 				this.artifactId(),
 				this.artifactApplicability(),
 				attrs,
-				this.branchId()
+				this.branchId() || undefined
 			)
 			.pipe(take(1))
 			.subscribe({

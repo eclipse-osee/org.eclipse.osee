@@ -88,6 +88,10 @@ describe('ArtifactTabGroupComponent', () => {
 			remove: { imports: [ArtifactEditorComponent] },
 			add: { imports: [ArtifactEditorStubComponent] },
 		});
+		TestBed.overrideComponent(ArtifactTabGroupComponent, {
+			remove: { imports: [ArtifactTableComponent] },
+			add: { imports: [ArtifactTableStubComponent] },
+		});
 		TestBed.configureTestingModule({
 			imports: [ArtifactTabGroupComponent],
 			providers: [
@@ -99,10 +103,6 @@ describe('ArtifactTabGroupComponent', () => {
 		});
 		tabService = TestBed.inject(ArtifactExplorerTabService);
 		dirty = TestBed.inject(EditorDirtyService);
-		TestBed.overrideComponent(ArtifactTabGroupComponent, {
-			remove: { imports: [ArtifactTableComponent] },
-			add: { imports: [ArtifactTableStubComponent] },
-		});
 		fixture = TestBed.createComponent(ArtifactTabGroupComponent);
 		component = fixture.componentInstance;
 		fixture.detectChanges();

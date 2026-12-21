@@ -24,7 +24,11 @@ import { artifactWithRelations } from '@osee/artifact-with-relations/types';
 import { map } from 'rxjs';
 
 /** An artifact is identified by branch + artifact id; the id alone repeats across branches. */
-const isArtifactTabFor = (t: tab, branchId: string, artifactId: string) =>
+const isArtifactTabFor = (
+	t: tab,
+	branchId: string,
+	artifactId: string
+): t is artifactTab =>
 	t.tabType === 'Artifact' &&
 	t.branchId === branchId &&
 	t.artifact.id === artifactId;
@@ -187,7 +191,6 @@ export class ArtifactExplorerTabService {
 			viewId: this.viewId(),
 		});
 	}
-
 
 	/**
 	 * Clamp the selected index into range after a removal, so it never points past
